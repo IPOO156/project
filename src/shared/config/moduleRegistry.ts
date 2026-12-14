@@ -1,19 +1,14 @@
 import type { Component } from 'vue'
 import {
-  Award,
   Bell,
   Clock,
   Compass,
   FilePen,
-  GraduationCap,
   Home,
-  IdCard,
   Images,
   Inbox,
-  Lightbulb,
   MessageSquare,
   Star,
-  Trophy,
   User,
 } from 'lucide-vue-next'
 
@@ -85,22 +80,26 @@ export const registeredModules: AppModule[] = [
     menuItems: [{ label: '成果墙', icon: Images, path: '/achievements' }],
   },
   {
+    // 成长发展原是「个人中心」的子菜单，学生端反馈折叠在二级菜单里不好找，
+    // 独立成一级模块并紧跟「成长时间轴」（order 20）之后；routePrefix 取完整路径，
+    // findModuleByRoutePrefix 的最长前缀匹配不会误命中 /profile。
+    id: 'career-plan',
+    label: '成长发展',
+    icon: Compass,
+    order: 21,
+    routePrefix: '/profile/career-plan',
+    description: '职业规划、短板分析与成长记录',
+    menuItems: [{ label: '成长发展', icon: Compass, path: '/profile/career-plan' }],
+  },
+  {
     id: 'profile',
     label: '个人中心',
     icon: User,
     order: 70,
     routePrefix: '/profile',
-    description: '档案概览与成长发展',
-    menuItems: [
-      {
-        label: '个人中心',
-        icon: User,
-        children: [
-          { label: '档案概览', icon: IdCard, path: '/profile/info' },
-          { label: '成长发展', icon: Compass, path: '/profile/career-plan' },
-        ],
-      },
-    ],
+    description: '档案概览',
+    // 成长发展已提升为一级模块，这里只剩档案概览，不再需要二级下拉
+    menuItems: [{ label: '个人中心', icon: User, path: '/profile/info' }],
   },
   {
     id: 'messages',
@@ -135,38 +134,20 @@ export const registeredModules: AppModule[] = [
     icon: FilePen,
     order: 30,
     routePrefix: '/applications',
-    description: '个人档案申报情况总览与档案完整度',
-    // 入口直接落到「申报看板」：/applications 是无 tab 参数的申报表单 hub，
-    // 会静默回落到首个分类（学科竞赛），点「申报中心」却进了竞赛填报页。
-    menuItems: [{ label: '申报中心', icon: FilePen, path: '/approval/pending' }],
+    description: '选择申报分类填写材料，并跟踪审核进度与驳回原因',
+    // 申报看板已并入申报中心页顶部概览，菜单只保留一个入口直达表单页
+    menuItems: [{ label: '申报中心', icon: FilePen, path: '/applications' }],
   },
   {
     id: 'awards',
-    label: '奖项报名',
+    label: '奖项中心',
     icon: Star,
     order: 40,
     routePrefix: '/awards',
-    description: '三类之星奖项报名（总览见「我的奖项」）',
-    menuItems: [
-      {
-        label: '奖项报名',
-        icon: Star,
-        children: [
-          { label: '竞赛之星报名', icon: Trophy, path: '/awards/competition-star' },
-          { label: '科研之星报名', icon: GraduationCap, path: '/awards/scientific-star' },
-          { label: '双创之星报名', icon: Lightbulb, path: '/awards/innovation-star' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'approval',
-    label: '我的奖项',
-    icon: Award,
-    order: 50,
-    routePrefix: '/approval',
-    description: '奖项看板：查看与管理奖项报名记录',
-    menuItems: [{ label: '我的奖项', icon: Award, path: '/approval/award-review' }],
+    description: '三类之星报名',
+    // 与申报中心一致：菜单只保留一个入口，页内用 ?tab= 切换三类之星；
+    // 入口不带 tab，由 AwardHub 回落到默认的竞赛之星，菜单高亮才能按 path 精确命中。
+    menuItems: [{ label: '奖项中心', icon: Star, path: '/awards' }],
   },
 ]
 

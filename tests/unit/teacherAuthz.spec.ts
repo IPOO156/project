@@ -86,6 +86,13 @@ describe('isModuleAllowed 判定顺序', () => {
     expect(isModuleAllowed('system-settings', ['org:manage'], ['teacher'])).toBe(false)
   })
 
+  it('仅持 AI 常见问题权限码也可进入系统设置', () => {
+    expect(isModuleAllowed('system-settings', ['ai:faq:manage'], ['teacher'])).toBe(true)
+    expect(getTeacherMenuItems(['ai:faq:manage'], ['teacher']).map((item) => item.path)).toContain(
+      '/teacher/system-settings',
+    )
+  })
+
   it('授权数据为空时按角色基线兜底，非空时不兜底', () => {
     // teacher 基线：首页 / 消息 / 档案查看 / 导出中心 / 热力图 / 系统设置
     expect(isModuleAllowed('archive-view', [], ['teacher'])).toBe(true)
@@ -110,6 +117,7 @@ describe('授权数据就绪判定与基线', () => {
       'teacher-dashboard',
       'messages',
       'archive-view',
+      'student-roster',
       'export-center',
       'heat-map',
       'system-settings',
@@ -122,7 +130,11 @@ describe('授权数据就绪判定与基线', () => {
 describe('getTeacherMenuItems', () => {
   it('按 order 升序返回有权限的菜单项', () => {
     const items = getTeacherMenuItems(['log:view'], ['teacher'])
-    expect(items.map((item) => item.path)).toEqual(['/teacher/system-settings'])
+    // 通知公告模块使用 ANY_CODE（任一权限码即可进入），故同时命中
+    expect(items.map((item) => item.path)).toEqual([
+      '/teacher/announcements',
+      '/teacher/system-settings',
+    ])
   })
 
   it('admin 角色拿到全部模块菜单', () => {
