@@ -184,6 +184,7 @@ async function switchToStudent() {
           v-model="adminKeyword"
           type="text"
           class="header__admin-search-input"
+          autocomplete="off"
           placeholder="搜索学生、学号或档案号..."
           aria-label="搜索学生、学号或档案号"
           @input="onAdminSearchInput"

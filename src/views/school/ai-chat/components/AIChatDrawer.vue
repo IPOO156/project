@@ -189,6 +189,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onEscKey))
             <input
               v-model="inputValue"
               class="ai-drawer__input"
+              autocomplete="off"
               :placeholder="historyLoading ? '正在加载历史对话…' : '输入你的问题...'"
               :disabled="loading || historyLoading"
               @keydown="handleKeydown"

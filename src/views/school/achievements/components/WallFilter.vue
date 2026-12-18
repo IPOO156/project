@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { AchievementCategory, AchievementCounts } from '@/shared/api/achievements'
-import { computed } from 'vue'
 import { CATEGORY_OPTIONS } from '../composables/useAchievementWall'
 
 const props = defineProps<{
@@ -12,14 +11,6 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: AchievementCategory): void
 }>()
 
-const options = computed(() => {
-  const list = CATEGORY_OPTIONS.slice()
-  if ((props.counts?.other ?? 0) > 0) {
-    list.push({ value: 'other', label: '其他' })
-  }
-  return list
-})
-
 function countOf(value: AchievementCategory): number | null {
   return props.counts ? props.counts[value] : null
 }
@@ -28,7 +19,7 @@ function countOf(value: AchievementCategory): number | null {
 <template>
   <div class="chips" role="group" aria-label="按成果类型筛选">
     <button
-      v-for="option in options"
+      v-for="option in CATEGORY_OPTIONS"
       :key="option.value"
       type="button"
       class="chip"

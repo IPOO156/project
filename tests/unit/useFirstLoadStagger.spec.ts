@@ -18,7 +18,7 @@ describe('useFirstLoadStagger', () => {
     const count = ref(0)
     let active!: Ref<boolean>
     scope.run(() => {
-      active = useFirstLoadStagger(count, 100)
+      active = useFirstLoadStagger(() => count.value, 100)
     })
 
     expect(active.value).toBe(false)
@@ -40,7 +40,7 @@ describe('useFirstLoadStagger', () => {
     const count = ref(3)
     let active!: Ref<boolean>
     scope.run(() => {
-      active = useFirstLoadStagger(count, 100)
+      active = useFirstLoadStagger(() => count.value, 100)
     })
     await nextTick()
 
@@ -53,7 +53,7 @@ describe('useFirstLoadStagger', () => {
     const count = ref(1)
     let active!: Ref<boolean>
     scope.run(() => {
-      active = useFirstLoadStagger(count, 100)
+      active = useFirstLoadStagger(() => count.value, 100)
     })
     await nextTick()
     expect(active.value).toBe(true)
@@ -74,7 +74,7 @@ describe('useFirstLoadStagger', () => {
     const count = ref(0)
     let active!: Ref<boolean>
     scope.run(() => {
-      active = useFirstLoadStagger(count, 100)
+      active = useFirstLoadStagger(() => count.value, 100)
     })
 
     count.value = 0

@@ -2,7 +2,16 @@
 import type { Component } from 'vue'
 import type { Notification, NotificationCategory } from '@/shared/types/types'
 import { ElMessage } from 'element-plus'
-import { Archive, Bell, Bot, ChevronRight, Mail, MailOpen, MessageSquare } from 'lucide-vue-next'
+import {
+  Archive,
+  Bell,
+  Bot,
+  Check,
+  ChevronRight,
+  Mail,
+  MailOpen,
+  MessageSquare,
+} from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { notificationCategoryLabel } from '@/shared/constants/dict'
@@ -121,9 +130,18 @@ function handleCardKeydown(event: KeyboardEvent) {
     @click="handleCardClick"
     @keydown="handleCardKeydown"
   >
-    <label v-if="batchMode" class="message-card__checkbox" @click.stop>
-      <input type="checkbox" :checked="checked" @change="emit('toggleSelect', item.id)" />
-    </label>
+    <button
+      v-if="batchMode"
+      type="button"
+      class="message-card__checkbox"
+      :class="{ 'is-checked': checked }"
+      role="checkbox"
+      :aria-checked="checked"
+      :aria-label="checked ? '取消选择该消息' : '选择该消息'"
+      @click.stop="emit('toggleSelect', item.id)"
+    >
+      <Check v-if="checked" :size="12" :stroke-width="3" />
+    </button>
     <div class="message-card__accent" />
     <div class="message-card__icon" :style="categoryStyle(item.category)">
       <component :is="getCategoryIcon(item.category)" :size="20" />
@@ -312,14 +330,34 @@ function handleCardKeydown(event: KeyboardEvent) {
   }
   &__checkbox {
     flex-shrink: 0;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    padding-top: 4px;
-    input[type='checkbox'] {
-      width: 16px;
-      height: 16px;
-      accent-color: var(--el-color-primary);
-      cursor: pointer;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-top: 4px;
+    padding: 0;
+    border: 1px solid var(--mc-border);
+    border-radius: 4px;
+    background: var(--mc-card);
+    color: var(--mc-card);
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+
+    &:hover {
+      border-color: var(--el-color-primary);
+    }
+
+    &.is-checked {
+      border-color: var(--el-color-primary);
+      background: var(--el-color-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--el-color-primary);
+      outline-offset: 2px;
     }
   }
   &__meta {

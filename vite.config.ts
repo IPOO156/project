@@ -12,13 +12,15 @@ const srcDir = resolve(__dirname, 'src').replace(/\\/g, '/')
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '')
   const apiProxyTarget =
-    process.env.VITE_API_PROXY_TARGET || env.VITE_API_PROXY_TARGET || 'http://localhost:8080'
+    process.env.VITE_API_PROXY_TARGET || env.VITE_API_PROXY_TARGET || 'http://111.228.56.207:8089'
 
   return {
     plugins: [
       vue(),
       AutoImport({
         resolvers: [ElementPlusResolver()],
+        // 项目统一显式导入 API，关闭空的自动声明文件生成，避免构建/开发时反复改动仓库文件
+        dts: false,
       }),
       Components({
         resolvers: [ElementPlusResolver()],

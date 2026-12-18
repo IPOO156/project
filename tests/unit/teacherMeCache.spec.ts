@@ -43,7 +43,7 @@ describe('teacher_me 账号缓存', () => {
     const { useTeacherMe: reloadTeacherMe } = await import('@/shared/composables/useTeacherMe')
 
     const teacher = reloadTeacherMe()
-    expect(teacher.me.value?.id).toBe('teacher-legacy')
+    expect(teacher.me.value).toEqual({ id: 'teacher-legacy' })
 
     getCurrentUser.mockResolvedValue({ id: 'teacher-2', roles: [], permissions: [] })
     await teacher.refresh()

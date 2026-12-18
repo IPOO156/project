@@ -122,7 +122,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <div class="ap-search">
           <Search :size="14" />
-          <input v-model="keyword" class="ap-search__input" placeholder="搜索成果名称或颁发单位" />
+          <input
+            v-model="keyword"
+            class="ap-search__input"
+            autocomplete="off"
+            placeholder="搜索成果名称或颁发单位"
+          />
         </div>
 
         <div class="ap-body">
