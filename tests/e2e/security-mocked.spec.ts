@@ -36,7 +36,8 @@ async function presetStudentState(page: Page): Promise<void> {
     if (sessionStorage.getItem('e2e:seeded')) return
     sessionStorage.setItem('e2e:seeded', '1')
     sessionStorage.setItem('token', 'mock-access-token')
-    localStorage.setItem(
+    // 未勾选「记住我」时身份缓存写入 sessionStorage，与登录后的真实写入位置一致
+    sessionStorage.setItem(
       'user_info_cache',
       JSON.stringify({
         id: String(user.userId),
@@ -80,7 +81,8 @@ test.describe('登出清理（mock）', () => {
     await expect(page).toHaveURL(/\/dashboard/)
 
     const scope = await page.evaluate(() => {
-      const raw = localStorage.getItem('user_info_cache')
+      const raw =
+        sessionStorage.getItem('user_info_cache') ?? localStorage.getItem('user_info_cache')
       const info = raw ? (JSON.parse(raw) as { id?: string | number; studentId?: string }) : {}
       return String(info.id ?? info.studentId ?? '')
     })
@@ -109,7 +111,8 @@ test.describe('登出清理（mock）', () => {
         ownDraft: localStorage.getItem(ownDraft),
         ownWithdrawn: localStorage.getItem(ownWithdrawn),
         otherDraft: localStorage.getItem(otherDraft),
-        userCache: localStorage.getItem('user_info_cache'),
+        userCache: sessionStorage.getItem('user_info_cache'),
+        userLocalCache: localStorage.getItem('user_info_cache'),
       }),
       { ownDraft, ownWithdrawn, otherDraft },
     )
@@ -118,5 +121,6 @@ test.describe('登出清理（mock）', () => {
     expect(result.ownWithdrawn).toBeNull()
     expect(result.otherDraft).not.toBeNull()
     expect(result.userCache).toBeNull()
+    expect(result.userLocalCache).toBeNull()
   })
 })
