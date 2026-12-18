@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ElMessage } from 'element-plus'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import request from '@/shared/api/request'
 import { downloadBlobFile, downloadFromUrl, resolveFileName } from '@/shared/utils/download'
@@ -7,7 +8,12 @@ vi.mock('@/shared/api/request', () => ({
   default: { get: vi.fn() },
 }))
 
+vi.mock('element-plus', () => ({
+  ElMessage: { error: vi.fn() },
+}))
+
 const get = vi.mocked(request.get)
+const messageError = vi.mocked(ElMessage.error)
 
 interface Clicked {
   href: string
@@ -33,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   get.mockReset()
+  messageError.mockReset()
   document.body.innerHTML = ''
 })
 
@@ -126,5 +133,76 @@ describe('downloadBlobFile', () => {
     const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0]
     expect(blob).toBeInstanceOf(Blob)
     expect(clicked[0].download).toBe('a.txt')
+  })
+
+  it('http 200 但业务 code 非 0 的 JSON 错误不保存文件，并提示后端消息', async () => {
+    const errorBlob = new Blob([JSON.stringify({ code: 50001, message: '文件不存在' })], {
+      type: 'application/json',
+    })
+    get.mockResolvedValue({ data: errorBlob, headers: {} })
+
+    await expect(downloadBlobFile('/files/missing', 'fallback.pdf')).rejects.toMatchObject({
+      message: '文件不存在',
+      __handled: true,
+    })
+
+    expect(messageError).toHaveBeenCalledWith('文件不存在')
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+    expect(clicked).toHaveLength(0)
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('blob 无 type 时识别响应头中的 Content-Type（含 AxiosHeaders.get）', async () => {
+    const errorBlob = new Blob([JSON.stringify({ code: 50002, message: '导出失败' })])
+    const headers = {
+      get: vi.fn((name: string) =>
+        name.toLowerCase() === 'content-type' ? 'application/json' : null,
+      ),
+    }
+    get.mockResolvedValue({ data: errorBlob, headers })
+
+    await expect(downloadBlobFile('/files/header-error', 'x.xlsx')).rejects.toMatchObject({
+      message: '导出失败',
+      __handled: true,
+    })
+    expect(headers.get).toHaveBeenCalled()
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('成功业务码或普通 JSON 响应不会被误判为错误', async () => {
+    const successBlob = new Blob([JSON.stringify({ code: 0, message: 'ok' })], {
+      type: 'application/json',
+    })
+    get.mockResolvedValueOnce({ data: successBlob, headers: {} })
+
+    await downloadBlobFile('/files/json', 'data.json')
+
+    expect(clicked).toHaveLength(1)
+    expect(messageError).not.toHaveBeenCalled()
+  })
+
+  it('pdf 等二进制 Blob 不读取文本，正常保存并延迟回收 URL', async () => {
+    const text = vi.fn()
+    const pdfBlob = new Blob(['%PDF-1.7'], { type: 'application/pdf' })
+    Object.defineProperty(pdfBlob, 'text', { value: text })
+    get.mockResolvedValue({ data: pdfBlob, headers: {} })
+
+    await downloadBlobFile('/files/real.pdf', 'fallback.pdf')
+
+    expect(text).not.toHaveBeenCalled()
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+    expect(clicked[0].download).toBe('fallback.pdf')
+  })
+
+  it('xlsx 的 octet-stream 类型也不读取内容', async () => {
+    const text = vi.fn()
+    const xlsxBlob = new Blob(['PK'], { type: 'application/octet-stream' })
+    Object.defineProperty(xlsxBlob, 'text', { value: text })
+    get.mockResolvedValue({ data: xlsxBlob, headers: {} })
+
+    await downloadBlobFile('/files/real.xlsx', 'fallback.xlsx')
+
+    expect(text).not.toHaveBeenCalled()
+    expect(clicked[0].download).toBe('fallback.xlsx')
   })
 })

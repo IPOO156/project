@@ -79,7 +79,11 @@ function getTypeColor(type?: number): string {
 <template>
   <div
     class="growth-card"
-    :class="{ visible: isVisible, 'growth-card--selected': isSelected }"
+    :class="{
+      visible: isVisible,
+      'growth-card--selected': isSelected,
+      'growth-card--invalid': experience.sourceInvalid,
+    }"
     :style="{ '--card-edge-offset': '1.5rem' }"
     @click="emit('click', experience.id)"
   >
@@ -109,6 +113,9 @@ function getTypeColor(type?: number): string {
       <span v-if="experience.statusLabel" class="card-status-label">{{
         experience.statusLabel
       }}</span>
+      <span v-if="experience.sourceInvalid" class="card-source-invalid">
+        来源已失效{{ experience.sourceStatusLabel ? ` · ${experience.sourceStatusLabel}` : '' }}
+      </span>
       <span v-if="experience.date" class="card-year-inline">{{ experience.date }}</span>
     </div>
     <h3 class="card-title">{{ experience.title }}</h3>
@@ -305,6 +312,23 @@ function getTypeColor(type?: number): string {
   background: rgba(58, 122, 79, 0.08);
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.card-source-invalid {
+  font-size: 0.72rem;
+  color: #8a5a2b;
+  border: 1px solid rgba(138, 90, 43, 0.3);
+  background: rgba(138, 90, 43, 0.08);
+  padding: 0.25rem 0.7rem;
+  border-radius: 100px;
+  white-space: nowrap;
+}
+
+.growth-card--invalid .card-title,
+.growth-card--invalid .card-body,
+.growth-card--invalid .card-skills,
+.growth-card--invalid .card-tags {
+  opacity: 0.55;
 }
 
 .card-year-inline {

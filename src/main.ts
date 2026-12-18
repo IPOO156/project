@@ -7,6 +7,7 @@ import { initAuthState } from '@/shared/utils/token'
 import App from './App.vue'
 import router from './router/routes'
 import { vPermission } from './shared/directives/permission'
+import { vSuggest } from './shared/directives/suggestions'
 import { initTabsRouter } from './stores/useTabsStore'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
@@ -43,6 +44,7 @@ app.use(pinia)
 app.use(router)
 // 元素级权限指令：v-permission（无权限隐藏，admin 直通，与路由守卫同源）
 app.directive('permission', vPermission)
+app.directive('suggest', vSuggest)
 
 // 注入 router 实例到 tabs store（store 初始化在首次使用时惰性执行，
 // 此时 router 已通过 app.use(router) 注册完毕，无需等待组件渲染）

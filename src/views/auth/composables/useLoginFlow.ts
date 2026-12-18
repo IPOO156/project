@@ -200,9 +200,25 @@ export function useLoginFlow(options: LoginFlowOptions) {
   )
   const capsLockOn = ref(false)
   const captchaRefreshKey = ref(0)
-  const usernameInputRef = ref<{ input: HTMLInputElement } | null>(null)
-  const passwordInputRef = ref<{ input: HTMLInputElement } | null>(null)
-  const captchaInputRef = ref<{ input: HTMLInputElement } | null>(null)
+  const usernameInputRef = ref<{ input?: HTMLInputElement } | null>(null)
+  const passwordInputRef = ref<{ input?: HTMLInputElement } | null>(null)
+  const captchaInputRef = ref<{ input?: HTMLInputElement } | null>(null)
+
+  // 函数 ref 同时兼容 Element Plus 组件实例和卸载时的 null；避免把 Ref 对象误当成 VNodeRef。
+  const readLoginInput = (el: unknown): HTMLInputElement | null => {
+    if (!el || typeof el !== 'object' || !('input' in el)) return null
+    const input = (el as { input?: unknown }).input
+    return input instanceof HTMLInputElement ? input : null
+  }
+  const setUsernameInputRef = (el: unknown) => {
+    usernameInputRef.value = { input: readLoginInput(el) ?? undefined }
+  }
+  const setPasswordInputRef = (el: unknown) => {
+    passwordInputRef.value = { input: readLoginInput(el) ?? undefined }
+  }
+  const setCaptchaInputRef = (el: unknown) => {
+    captchaInputRef.value = { input: readLoginInput(el) ?? undefined }
+  }
 
   /* ===================== 验证码 ===================== */
   function refreshCaptcha() {
@@ -279,7 +295,7 @@ export function useLoginFlow(options: LoginFlowOptions) {
       }
 
       // token 存储遵循「记住我」：默认仅当前会话（sessionStorage），勾选记住我才持久化
-      userStore.setToken(res.accessToken, loginForm.remember)
+      userStore.setToken(res.accessToken, loginForm.remember, true)
       setRefreshToken(res.refreshToken ?? '', loginForm.remember)
 
       // 登录即切换到新会话：先清空上一会话的教师身份缓存（模块级 ref + localStorage）。
@@ -422,9 +438,9 @@ export function useLoginFlow(options: LoginFlowOptions) {
     backendCaptcha,
     captchaFailed,
     captchaRefreshKey,
-    usernameInputRef,
-    passwordInputRef,
-    captchaInputRef,
+    setUsernameInputRef,
+    setPasswordInputRef,
+    setCaptchaInputRef,
     loadBackendCaptcha,
     refreshCaptcha,
     switchLoginType,

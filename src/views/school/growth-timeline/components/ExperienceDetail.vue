@@ -118,6 +118,9 @@ function handleBackdropClick(event: MouseEvent) {
           <span v-if="experience.statusLabel" class="detail-status">{{
             experience.statusLabel
           }}</span>
+          <span v-if="experience.sourceInvalid" class="detail-source-invalid">
+            来源已失效{{ experience.sourceStatusLabel ? ` · ${experience.sourceStatusLabel}` : '' }}
+          </span>
           <span class="detail-date">{{ experience.date }}</span>
         </div>
 
@@ -277,6 +280,15 @@ function handleBackdropClick(event: MouseEvent) {
   padding: 6px 14px;
   border-radius: 100px;
   background: rgba(58, 122, 79, 0.08);
+}
+
+.detail-source-invalid {
+  font-size: 0.75rem;
+  color: #8a5a2b;
+  border: 1px solid rgba(138, 90, 43, 0.3);
+  background: rgba(138, 90, 43, 0.08);
+  padding: 6px 14px;
+  border-radius: 100px;
 }
 
 .detail-date {

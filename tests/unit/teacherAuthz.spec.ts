@@ -94,9 +94,10 @@ describe('isModuleAllowed 判定顺序', () => {
   })
 
   it('授权数据为空时按角色基线兜底，非空时不兜底', () => {
-    // teacher 基线：首页 / 消息 / 档案查看 / 导出中心 / 热力图 / 系统设置
+    // teacher 基线：首页 / 消息 / 档案查看 / 导出中心 / 热力图。
+    // 系统设置内各 Tab 均需真实管理权限码，不能作为空权限基线入口。
     expect(isModuleAllowed('archive-view', [], ['teacher'])).toBe(true)
-    expect(isModuleAllowed('system-settings', [], ['teacher'])).toBe(true)
+    expect(isModuleAllowed('system-settings', [], ['teacher'])).toBe(false)
     expect(isModuleAllowed('material-review', [], ['teacher'])).toBe(false)
     // counselor 基线含材料审核
     expect(isModuleAllowed('material-review', [], ['counselor'])).toBe(true)
@@ -120,10 +121,18 @@ describe('授权数据就绪判定与基线', () => {
       'student-roster',
       'export-center',
       'heat-map',
-      'system-settings',
       'material-review',
     ])
     expect(getBaselineModuleIds(['unknown'])).toEqual([])
+  })
+})
+
+describe('日志入口权限', () => {
+  it('授权数据缺失时不显示系统设置或日志入口', () => {
+    expect(isModuleAllowed('system-settings', [], ['teacher'])).toBe(false)
+    expect(
+      getTeacherMenuItems([], ['teacher']).some((item) => item.path?.includes('system-settings')),
+    ).toBe(false)
   })
 })
 

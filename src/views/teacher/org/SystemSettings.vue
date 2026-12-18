@@ -87,9 +87,9 @@ const TABS: HubTab[] = [
     key: 'logs',
     label: '操作日志',
     // 后端 AdminLogService 只校验 log:view，admin 角色直通。
-    // 改造前「日志查看」对 teacher / counselor 即可见，故基线状态下保留本 tab。
+    // 未下发权限码时同样不能回退展示：旧 /teacher/logs 分支现网也要求 admin。
     permissions: ['log:view'],
-    baselineVisible: true,
+    baselineVisible: false,
     component: LogView,
   },
   {
@@ -101,7 +101,7 @@ const TABS: HubTab[] = [
     component: AiFaqManagement,
   },
   {
-    // 竞赛名称联想库：学生填报竞赛名称时的输入联想候选
+    // 竞赛库 / 证书目录：学生填报竞赛、证书与发证单位时的输入联想候选
     key: 'suggestion',
     label: '联想词库',
     // 后端 SuggestionService 校验 competition:library:import；管理员代理码继续放行

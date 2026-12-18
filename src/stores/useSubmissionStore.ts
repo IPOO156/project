@@ -46,17 +46,21 @@ export const useSubmissionStore = defineStore('submission', () => {
     }
   }
 
-  let pendingFetch: Promise<void> | null = null
+  let pendingFetch: { key: string; forced: boolean; promise: Promise<void> } | null = null
+  let fetchSeq = 0
   let lastFetchedAt = 0
   const CACHE_TTL_MS = 60_000
 
   async function fetchRecords(filters?: SubmissionFilters, force = false): Promise<void> {
-    // ① 并发重入：已经有请求在飞，直接共享同一个 Promise
-    if (pendingFetch) return pendingFetch
-
     const isFiltered = !!filters
+    const key = isFiltered ? JSON.stringify(filters) : 'all'
 
-    // ② 跨页冗余：全量数据刚拉过且没过期，直接用缓存不发请求
+    // 同一查询的并发重入共享请求；强制刷新不能加入此前的普通请求。
+    if (pendingFetch?.key === key && (!force || !pendingFetch.forced)) {
+      return pendingFetch.promise
+    }
+
+    // 跨页冗余：全量数据刚拉过且没过期，直接用缓存；底层活动目录还会跨分类页去重。
     if (
       !force &&
       !isFiltered &&
@@ -67,36 +71,34 @@ export const useSubmissionStore = defineStore('submission', () => {
       return
     }
 
+    const seq = ++fetchSeq
     loading.value = true
     loadError.value = false
 
-    // ③ 把整段请求逻辑包进 IIFE，赋值给 pendingFetch
-    pendingFetch = (async () => {
+    const promise = (async () => {
       try {
-        // 只有 filters 场景才发条件请求，否则只发一次全量
-        const raw = isFiltered ? await getSubmissionRecords(filters) : await getSubmissionRecords()
+        const raw = await getSubmissionRecords(filters, force)
+        if (seq !== fetchSeq) return
         const data = applyWithdrawnMarks(raw)
-
         filteredRecords.value = data
-
         if (!isFiltered) {
-          // ④ 全量结果才写 records 缓存 + 记时间戳（TTL 靠这个）
           records.value = data
           lastFetchedAt = Date.now()
         }
       } catch {
-        // 异常已由全局请求拦截器统一提示；此处置错误态供页面展示，保留已加载记录不清空
+        if (seq !== fetchSeq) return
+        // 异常已由全局请求拦截器统一提示；保留已加载记录不清空。
         loadError.value = true
       } finally {
-        loading.value = false
+        if (seq === fetchSeq) loading.value = false
       }
     })()
 
-    // ⑤ 调用方 await 同一个 Promise，完成后清理
+    pendingFetch = { key, forced: force, promise }
     try {
-      await pendingFetch
+      await promise
     } finally {
-      pendingFetch = null
+      if (pendingFetch?.promise === promise) pendingFetch = null
     }
   }
 
@@ -180,6 +182,7 @@ export const useSubmissionStore = defineStore('submission', () => {
    * 还需清除持久化的撤回标记：该标记属账号级数据，换账号后残留会误标他人记录。
    */
   function reset(): void {
+    fetchSeq += 1
     pendingFetch = null
     lastFetchedAt = 0
     records.value = []

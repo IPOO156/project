@@ -1,7 +1,8 @@
 import type { AxiosRequestConfig } from 'axios'
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
-import { USER_AVATAR_LOCAL_CACHE_KEY, USER_SCOPED_PREFIXES } from '@/shared/constants/storageKeys'
+import { USER_SCOPED_PREFIXES } from '@/shared/constants/storageKeys'
+import { clearIdentityCaches } from '@/shared/utils/accountCache'
 import bookCursor from '@/shared/utils/bookCursor'
 import { markMustChangePassword } from '@/shared/utils/forcePasswordChange'
 import { clearCurrentUserScopedStorage } from '@/shared/utils/storageScope'
@@ -180,10 +181,7 @@ function clearAuthCaches() {
     // 会话失效（刷新失败）时同样清理当前用户的草稿/撤回标记，
     // 避免令牌已失效但 PII 仍留在 localStorage。必须在删除身份缓存前执行。
     clearCurrentUserScopedStorage(USER_SCOPED_PREFIXES)
-    localStorage.removeItem('user_info_cache')
-    localStorage.removeItem('teacher_me')
-    localStorage.removeItem('user_avatar_cache')
-    localStorage.removeItem(USER_AVATAR_LOCAL_CACHE_KEY)
+    clearIdentityCaches()
     sessionStorage.removeItem('app:visited-tabs')
   } catch {
     /* 隐私模式下存储不可用时忽略 */

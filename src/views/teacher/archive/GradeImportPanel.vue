@@ -19,7 +19,15 @@ import type {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Download, FileUp, RefreshCw, Settings2, Trash2 } from 'lucide-vue-next'
 
-import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import {
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+} from 'vue'
 import {
   createGradeImportConfig,
   deleteGradeImportConfig,
@@ -34,6 +42,7 @@ import {
 } from '@/shared/api/teacher-api'
 import GradeImportDetailDrawer from './GradeImportDetailDrawer.vue'
 import GradeImportHistoryTable from './GradeImportHistoryTable.vue'
+import { createLatestRequestGate, createPollingTimers } from './gradeImportPolling'
 import GradeImportUploadDialog from './GradeImportUploadDialog.vue'
 
 /* ── 响应式数据 ── */
@@ -83,7 +92,10 @@ onMounted(() => {
   void loadConfig()
 })
 
-onUnmounted(stopPolling)
+onActivated(resumePolling)
+onDeactivated(deactivatePolling)
+onBeforeUnmount(stopAllPolling)
+onUnmounted(stopAllPolling)
 
 /* ── 方法函数 ── */
 
@@ -96,6 +108,7 @@ async function loadSemesters() {
 }
 
 async function loadHistory() {
+  const requestId = historyRequestGate.begin()
   historyLoading.value = true
   try {
     const res = await listGradeImports({
@@ -104,15 +117,17 @@ async function loadHistory() {
       semesterId: filters.semesterId,
       importStatus: filters.importStatus,
     })
+    if (!historyRequestGate.canCommit(requestId, true)) return
     historyList.value = res.list
     historyTotal.value = res.total
     if (res.list.some((r) => r.importStatus === 0)) startPolling()
     else stopPolling()
   } catch {
+    if (!historyRequestGate.canCommit(requestId, true)) return
     historyList.value = []
     historyTotal.value = 0
   } finally {
-    historyLoading.value = false
+    if (historyRequestGate.canCommit(requestId, true)) historyLoading.value = false
   }
 }
 
@@ -179,21 +194,37 @@ async function handleSubmitImport() {
   }
 }
 
+let activeDetailId: number | null = null
+
 async function openDetail(row: GradeImportListItem) {
   detailDrawerVisible.value = true
-  detailLoading.value = true
+  activeDetailId = row.id
   detailFileName.value = row.fileName ?? ''
+  stopDetailPolling()
+  await loadDetail(row.id)
+}
+
+async function loadDetail(importId: number) {
+  const requestId = detailRequestGate.begin()
+  detailLoading.value = true
   try {
-    detail.value = await getGradeImportDetail(row.id)
-    if (detail.value.importStatus === 0) startDetailPolling(row.id)
+    const data = await getGradeImportDetail(importId)
+    if (!detailRequestGate.canCommit(requestId, detailDrawerVisible.value)) return
+    detail.value = data
+    if (data.importStatus === 0) startDetailPolling(importId)
+    else stopDetailPolling()
   } catch {
+    if (!detailRequestGate.canCommit(requestId, detailDrawerVisible.value)) return
     detail.value = null
+    stopDetailPolling()
   } finally {
-    detailLoading.value = false
+    if (detailRequestGate.canCommit(requestId, true)) detailLoading.value = false
   }
 }
 
 function handleDrawerClosed() {
+  activeDetailId = null
+  detailRequestGate.invalidate()
   stopDetailPolling()
 }
 
@@ -306,40 +337,98 @@ async function handleDeleteConfig() {
 
 /* ── 导入任务轮询（历史列表/详情）── */
 
-let pollTimer: ReturnType<typeof setInterval> | null = null
-let detailPollTimer: ReturnType<typeof setInterval> | null = null
+const historyRequestGate = createLatestRequestGate()
+const detailRequestGate = createLatestRequestGate()
+const pollingTimers = createPollingTimers()
+const POLL_INTERVAL = 3000
+let panelActive = true
+let wasDeactivated = false
+let historyReloadOnActivation = false
+let detailReloadOnActivation = false
+let detailPollInFlight: number | null = null
+
+function hasProcessingHistory(): boolean {
+  return historyList.value.some((item) => item.importStatus === 0)
+}
 
 function startPolling() {
-  if (pollTimer) return
-  pollTimer = setInterval(() => {
-    void loadHistory()
-  }, 3000)
+  if (!panelActive) return
+  pollingTimers.start('history', () => void loadHistory(), POLL_INTERVAL)
 }
 
 function stopPolling() {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
+  pollingTimers.stop('history')
 }
 
 function startDetailPolling(importId: number) {
-  stopDetailPolling()
-  detailPollTimer = setInterval(async () => {
-    try {
-      detail.value = await getGradeImportDetail(importId)
-      if (detail.value.importStatus !== 0) stopDetailPolling()
-    } catch {
-      stopDetailPolling()
-    }
-  }, 3000)
+  if (!panelActive || !detailDrawerVisible.value || activeDetailId !== importId) return
+  pollingTimers.start('detail', () => void pollDetail(importId), POLL_INTERVAL)
+}
+
+async function pollDetail(importId: number) {
+  if (detailPollInFlight !== null) return
+  const requestId = detailRequestGate.begin()
+  detailPollInFlight = requestId
+  try {
+    const data = await getGradeImportDetail(importId)
+    if (!detailRequestGate.canCommit(requestId, detailDrawerVisible.value)) return
+    detail.value = data
+    if (data.importStatus !== 0) stopDetailPolling()
+  } catch {
+    if (detailRequestGate.canCommit(requestId, detailDrawerVisible.value)) stopDetailPolling()
+  } finally {
+    if (detailPollInFlight === requestId) detailPollInFlight = null
+  }
 }
 
 function stopDetailPolling() {
-  if (detailPollTimer) {
-    clearInterval(detailPollTimer)
-    detailPollTimer = null
+  detailPollInFlight = null
+  pollingTimers.stop('detail')
+}
+
+function deactivatePolling() {
+  wasDeactivated = true
+  panelActive = false
+  // 在途响应已被作废；激活后重拉一次，避免停用期间永远停在 loading 或旧数据。
+  historyReloadOnActivation = historyLoading.value
+  detailReloadOnActivation = detailLoading.value || pollingTimers.has('detail')
+  historyRequestGate.setActive(false)
+  historyRequestGate.invalidate()
+  detailRequestGate.setActive(false)
+  detailRequestGate.invalidate()
+  stopPolling()
+  stopDetailPolling()
+  historyLoading.value = false
+  detailLoading.value = false
+}
+
+function resumePolling() {
+  // keep-alive 首次挂载也会触发 activated，此时 onMounted 已发起首请求，不能重复拉取。
+  if (!wasDeactivated) return
+  wasDeactivated = false
+  panelActive = true
+  historyRequestGate.setActive(true)
+  detailRequestGate.setActive(true)
+
+  if (historyReloadOnActivation) void loadHistory()
+  else if (hasProcessingHistory()) startPolling()
+  historyReloadOnActivation = false
+
+  if (activeDetailId != null && detailDrawerVisible.value) {
+    if (detailReloadOnActivation) void loadDetail(activeDetailId)
+    else if (detail.value?.importStatus === 0) startDetailPolling(activeDetailId)
   }
+  detailReloadOnActivation = false
+}
+
+function stopAllPolling() {
+  panelActive = false
+  historyRequestGate.setActive(false)
+  historyRequestGate.invalidate()
+  detailRequestGate.setActive(false)
+  detailRequestGate.invalidate()
+  stopPolling()
+  stopDetailPolling()
 }
 </script>
 

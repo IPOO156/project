@@ -17,6 +17,7 @@ import { Download, FileDown, FlaskConical, Trash2 } from 'lucide-vue-next'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import DateRangePicker from '@/components/ui/DateRangePicker.vue'
 import {
+  archiveExportScopeError,
   deleteTeacherExportJob,
   downloadFile,
   getExportJob,
@@ -218,7 +219,6 @@ function handleResearchCreated(job: TeacherExportJob) {
 
 async function handleExport(fileType: 'pdf' | 'xlsx') {
   if (submittingArchive.value) return
-  submittingArchive.value = true
   const scopeType = SCOPE_TYPE[filters.scope]
   const scopeId =
     filters.scope === '学院'
@@ -228,6 +228,12 @@ async function handleExport(fileType: 'pdf' | 'xlsx') {
         : filters.scope === '班级'
           ? filters.classId
           : undefined
+  const scopeError = archiveExportScopeError(scopeType, scopeId)
+  if (scopeError) {
+    ElMessage.warning(scopeError)
+    return
+  }
+  submittingArchive.value = true
   const selectedTemplate = templates.value.find((t) => t.templateId === selectedTemplateId.value)
   try {
     // 管理员走 /admin/exports/archives（支持学校级范围等教师端没有的参数），教师走 /teacher/exports。

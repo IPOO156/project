@@ -62,6 +62,7 @@ onMounted(() => void loadParticipantRoles())
   </el-form-item>
   <el-form-item v-if="visible('issuingAuthority')" label="发证单位">
     <el-input
+      v-suggest="'issuing_unit'"
       :model-value="form.issuingAuthority"
       placeholder="例：中国工业与应用数学学会"
       @update:model-value="emit('update', 'issuingAuthority', $event)"

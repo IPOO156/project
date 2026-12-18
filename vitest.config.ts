@@ -1,12 +1,15 @@
 import { fileURLToPath } from 'node:url'
+import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
 /**
- * 单元测试配置（与 vite.config.ts 分离，避免单元测试加载 Vue 插件与开发代理）。
+ * 单元测试配置（与 vite.config.ts 分离，不加载开发代理和自动组件注册）。
+ * 仅启用 Vue SFC 转换，供少量真实组件交互回归测试使用。
  * 默认 environment 为 node；需要浏览器存储的用例在文件头用
  * `// @vitest-environment jsdom` 单独声明，避免全量用例变慢。
  */
 export default defineConfig({
+  plugins: [vue()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

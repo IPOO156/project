@@ -29,7 +29,9 @@ const PII_DRAFT_KEYS = new Set([
 ])
 
 function isNonEmpty(data: Record<string, unknown>): boolean {
-  return Object.values(data).some((v) => {
+  return Object.entries(data).some(([key, v]) => {
+    // 记录 id 只是保存定位信息，不代表用户填写了内容；否则清空字段后仍会误判为非空表单。
+    if (key === 'archiveId' || key === 'applicationId' || key === '__backendId') return false
     if (v == null || v === '') return false
     if (Array.isArray(v) && v.length === 0) return false
     return true
@@ -87,6 +89,8 @@ export function useFormDraft<T extends Record<string, unknown>>(
   // 避免首次 createDraft 尚未返回 id 时重复 POST 出多条草稿。
   let backendSaveInFlight: Promise<boolean> | null = null
   let queuedBackendSave: Promise<boolean> | null = null
+  // 正式提交期间暂停新的防抖/显式后端保存；flushForSubmit 只等待提交前已开始的请求。
+  let backendSavePaused = false
   // 草稿代次：clearDraft（提交成功/重置表单）后递增，使在途请求的响应失效，
   // 防止提交后把已作废的草稿 id 回写进表单，留下孤儿草稿。
   let draftEpoch = 0
@@ -106,10 +110,10 @@ export function useFormDraft<T extends Record<string, unknown>>(
     return data
   }
 
-  function saveLocal() {
+  function saveLocal(): 'saved' | 'empty' | 'failed' {
     // 空表单不写 localStorage：保存草稿后清空表单会触发深 watcher，不能因此抹掉已存草稿
     const payload = collectPayload()
-    if (!isNonEmpty(payload)) return
+    if (!isNonEmpty(payload)) return 'empty'
     try {
       const snapshot: Record<string, unknown> = { ...payload }
       // 后端记录 id（archiveId/applicationId）由 setRecordId 维护，不写入草稿内容；
@@ -122,14 +126,16 @@ export function useFormDraft<T extends Record<string, unknown>>(
         if (PII_DRAFT_KEYS.has(k.toLowerCase())) delete snapshot[k]
       }
       // 过滤后已无内容（表单只剩 PII 字段）则不写，避免留下空快照
-      if (Object.keys(snapshot).length === 0) return
+      if (Object.keys(snapshot).length === 0) return 'empty'
       // 但把后端记录 id 记到 __backendId 供列表合并时识别「本地草稿 = 某条后端草稿」
       const id = currentId()
       if (id != null) snapshot.__backendId = id
       localStorage.setItem(storageKey, JSON.stringify(snapshot))
       localDraftVersion += 1
+      return 'saved'
     } catch {
-      /* ignore */
+      // 本地也不可用时调用方必须知道，不能提示“已保存”或清空仍需保留的输入。
+      return 'failed'
     }
   }
 
@@ -221,8 +227,10 @@ export function useFormDraft<T extends Record<string, unknown>>(
    * 代次在「请求发起时」捕获：若排队期间表单已被提交/重置，直接跳过，避免提交后又补建一条草稿。
    */
   function saveToBackend(): Promise<boolean> {
+    if (backendSavePaused) return Promise.resolve(false)
     const epochAtRequest = draftEpoch
     const run = () => {
+      // paused 只拦截新的 saveToBackend 调用；暂停前已入队的任务仍需在 flush 时执行完。
       if (epochAtRequest !== draftEpoch) return Promise.resolve(false)
       return doSaveToBackend()
     }
@@ -263,15 +271,45 @@ export function useFormDraft<T extends Record<string, unknown>>(
   }
 
   /**
-   * 立即保存（本地同步写入 + 后端异步落库）。返回后端是否保存成功，
-   * 调用方（保存草稿）可 await 后再刷新列表，避免刷新时后端草稿还没建出来。
+   * 立即保存（本地同步写入 + 后端异步落库），并分别报告后端与本地结果。
+   * 空表单不写本地、不请求后端；提交暂停期间只做本地保存，不启动新的后端请求。
    */
-  async function saveNow(): Promise<boolean> {
+  async function saveNowWithStatus(): Promise<{
+    backendSaved: boolean
+    localStatus: 'saved' | 'empty' | 'failed'
+  }> {
     clearTimeout(timer)
-    saveLocal()
-    const backendSaved = enableBackend ? await saveToBackend() : false
+    const localStatus = saveLocal()
+    const backendSaved = enableBackend && localStatus !== 'empty' ? await saveToBackend() : false
     hasDirtyData = isNonEmpty(collectPayload())
+    return { backendSaved, localStatus }
+  }
+
+  /** 兼容既有 boolean 调用方：仅表示后端是否保存成功。 */
+  async function saveNow(): Promise<boolean> {
+    const { backendSaved } = await saveNowWithStatus()
     return backendSaved
+  }
+
+  /**
+   * 正式提交前调用：暂停新的自动/显式后端保存，并等待提交前已在途及已排队的保存全部结束。
+   * 不额外发起一次保存，避免在 submit 前夕又制造新的 createDraft。
+   */
+  async function flushForSubmit(): Promise<void> {
+    clearTimeout(timer)
+    timer = undefined
+    backendSavePaused = true
+    let pending = queuedBackendSave ?? backendSaveInFlight
+    while (pending) {
+      await pending
+      // 等待期间当前任务可能刚补了一次排队保存；每次重新读取下一个待处理 Promise。
+      pending = queuedBackendSave ?? backendSaveInFlight
+    }
+  }
+
+  /** 正式提交失败/结束后恢复自动保存；成功路径会紧接着 clearDraft，无需补存旧表单。 */
+  function resumeAutosave(): void {
+    backendSavePaused = false
   }
 
   async function restoreDraft() {
@@ -362,5 +400,13 @@ export function useFormDraft<T extends Record<string, unknown>>(
     onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnload))
   }
 
-  return { clearDraft, saveNow, setRecordId, hasDirtyData: () => hasDirtyData }
+  return {
+    clearDraft,
+    saveNow,
+    saveNowWithStatus,
+    flushForSubmit,
+    resumeAutosave,
+    setRecordId,
+    hasDirtyData: () => hasDirtyData,
+  }
 }

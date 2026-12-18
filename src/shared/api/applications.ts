@@ -1,4 +1,6 @@
+import type { RequestConfig } from './request'
 import request from './request'
+import { invalidateActivityCatalog } from './submission/activityCatalogState'
 
 /**
  * 自动保存草稿（PUT /applications/{archiveId}/autosave）
@@ -12,7 +14,15 @@ export function autosaveApplication(
   statusLabel: string
   savedAt: string
 }> {
-  return request.put(`/applications/${archiveId}/autosave`, payload)
+  return request
+    .put<unknown, { archiveId: number; status: number; statusLabel: string; savedAt: string }>(
+      `/applications/${archiveId}/autosave`,
+      payload,
+    )
+    .then((result) => {
+      invalidateActivityCatalog()
+      return result
+    })
 }
 
 /**
@@ -171,6 +181,34 @@ export function normalizeGuideResponse(
 export async function getApplicationGuide(type: string): Promise<ApplicationGuide> {
   const raw = (await request.get(`/applications/${type}/guide`)) as RawGuideResponse | null
   return normalizeGuideResponse(raw, type)
+}
+
+/* ===================== AI 申报类型推荐（9.11） ===================== */
+
+export interface ApplicationTypeCandidate {
+  /** ArchiveTypeEnum 编码，如 academic_competition */
+  type: string
+  typeLabel: string
+  reason: string
+  confidence: number
+}
+
+export interface ApplicationTypeRecommendation {
+  candidates: ApplicationTypeCandidate[]
+  fallback: boolean
+  tip: string
+}
+
+/** 描述去除首尾空格后须为 4~500 字；AI 不可用时后端仍返回关键词候选。 */
+export function recommendApplicationTypes(
+  description: string,
+  signal?: AbortSignal,
+): Promise<ApplicationTypeRecommendation> {
+  return request.post('/ai/type-recommend', { description: description.trim() }, {
+    signal,
+    timeout: 30_000,
+    silent: true,
+  } as RequestConfig)
 }
 
 // 各类申报的提交入口统一走 shared/api/submission.ts 的 submitApplication(data)：

@@ -104,20 +104,13 @@ export const ROLE_BASELINE_MODULES: Record<string, string[]> = {
     'student-roster',
     'export-center',
     'heat-map',
-    'system-settings',
   ],
-  counselor: ['teacher-dashboard', 'messages', 'material-review', 'heat-map', 'system-settings'],
+  counselor: ['teacher-dashboard', 'messages', 'material-review', 'heat-map'],
   // 系主任 / 院长为多级审批流的中间与终审节点（数据库 role_permissions 尚未授权）。
   // 授权数据为空时至少保证其能进入工作台并处理材料审核，与辅导员同口径；
   // 后端补齐角色权限码后本基线不再生效（非空数据一律按 permissions 判定）。
-  department_head: [
-    'teacher-dashboard',
-    'messages',
-    'material-review',
-    'heat-map',
-    'system-settings',
-  ],
-  college_dean: ['teacher-dashboard', 'messages', 'material-review', 'heat-map', 'system-settings'],
+  department_head: ['teacher-dashboard', 'messages', 'material-review', 'heat-map'],
+  college_dean: ['teacher-dashboard', 'messages', 'material-review', 'heat-map'],
 }
 
 /**

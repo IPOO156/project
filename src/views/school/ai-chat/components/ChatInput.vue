@@ -16,6 +16,8 @@ import { useVoiceInput } from '../composables/useVoiceInput'
 
 const props = defineProps<{
   loading: boolean
+  /** 历史会话详情加载中：禁止输入/发送，防止旧详情覆盖新消息 */
+  historyLoading?: boolean
   /** 助手正在流式输出：发送键切换为「停止生成」 */
   streaming?: boolean
 }>()
@@ -66,7 +68,11 @@ function onInput(e: Event) {
 const isUploading = computed(() => attachments.value.some((a) => a.uploading))
 
 const canSend = computed(
-  () => inputValue.value.trim().length > 0 && !props.loading && !isUploading.value,
+  () =>
+    inputValue.value.trim().length > 0 &&
+    !props.loading &&
+    !props.historyLoading &&
+    !isUploading.value,
 )
 
 /** textarea 自适应高度 */
@@ -87,7 +93,7 @@ function handleKeydown(e: KeyboardEvent) {
 
 function handleSend() {
   const text = inputValue.value.trim()
-  if (!text || props.loading || isUploading.value) return
+  if (!text || props.loading || props.historyLoading || isUploading.value) return
   // 只发上传成功的附件；失败项已被用户移除或忽略
   const ready = attachments.value.filter((a) => a.fileId > 0)
   emit('send', text, ready)
@@ -236,7 +242,10 @@ function handleVoiceClick() {
           :value="displayText"
           class="ci__textarea"
           rows="1"
-          placeholder="输入你的问题…（Enter 发送，Shift+Enter 换行）"
+          :disabled="historyLoading"
+          :placeholder="
+            historyLoading ? '正在加载历史对话…' : '输入你的问题…（Enter 发送，Shift+Enter 换行）'
+          "
           @input="onInput"
           @keydown="handleKeydown"
         />

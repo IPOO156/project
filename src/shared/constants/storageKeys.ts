@@ -7,6 +7,9 @@
  *  - 「设备级偏好」键：如主题 app_theme_mode、AI 悬浮球位置等，登出保留。
  */
 
+/** 「记住我」标记：仅勾选时持久化账号级身份缓存到 localStorage */
+export const REMEMBER_ME_KEY = 'remember_me'
+
 /** 身份缓存 key：登录后写入，供标签栏/路由守卫读取 loginType（端级分流） */
 export const USER_INFO_CACHE_KEY = 'user_info_cache'
 

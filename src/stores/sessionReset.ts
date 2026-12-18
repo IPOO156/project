@@ -1,4 +1,6 @@
+import { resetActivityCatalog } from '@/shared/api/submission/activity-catalog'
 import { clearUserScopedStorage } from '@/shared/utils/session'
+import { useAIChat } from '@/views/school/ai-chat/composables/useAIChat'
 import { useActivityStore } from './useActivityStore'
 import { useArchiveStore } from './useArchiveStore'
 import { useAwardReviewStore } from './useAwardReviewStore'
@@ -24,6 +26,7 @@ import { useTeacherMessageStore } from './useTeacherMessageStore'
  * 相关引用均发生在函数体内、运行时才取值，不会触发「Cannot access before initialization」。
  */
 export function resetUserScopedStores(): void {
+  resetActivityCatalog()
   useArchiveStore().reset()
   useNotificationStore().reset()
   useActivityStore().reset()
@@ -33,6 +36,8 @@ export function resetUserScopedStores(): void {
   useHomeStore().reset()
   useTeacherMessageStore().reset()
   useAwardReviewStore().reset()
+  // AI 聊天的消息、当前会话与在途流保存在 composable 模块级状态中，同样属于账号级数据。
+  useAIChat().reset()
 
   // tabsStore 必须延迟获取：避免 store 初始化时 tabs store 未注册
   try {

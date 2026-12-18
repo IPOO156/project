@@ -12,11 +12,24 @@ import request from './request'
 
 /* ===================== 数据导出 ===================== */
 
+/** scopeType=2/3/4 时后端要求具体组织 ID；1 全校、6 年级不适用此校验。 */
+export function archiveExportScopeError(
+  scopeType: number | undefined,
+  scopeId: number | undefined,
+): string | null {
+  if (![2, 3, 4].includes(Number(scopeType))) return null
+  if (typeof scopeId === 'number' && Number.isFinite(scopeId) && scopeId > 0) return null
+  const label = scopeType === 2 ? '学院' : scopeType === 3 ? '专业' : '班级'
+  return `请选择${label}`
+}
+
 /**
  * 提交档案导出（教师端 POST /teacher/exports）
  * 后端教师端接口返回字段与 ArchiveExportResult 兼容（jobId/status/statusLabel/estimatedSeconds）
  */
 export function submitArchiveExport(payload: ArchiveExportPayload): Promise<ArchiveExportResult> {
+  const scopeError = archiveExportScopeError(payload.scopeType, payload.scopeId)
+  if (scopeError) return Promise.reject(new Error(scopeError))
   return request.post('/teacher/exports', payload)
 }
 
@@ -34,6 +47,8 @@ export function submitAdminArchiveExport(
     includeMetadata?: boolean
   },
 ): Promise<ArchiveExportResult> {
+  const scopeError = archiveExportScopeError(payload.scopeType, payload.scopeId)
+  if (scopeError) return Promise.reject(new Error(scopeError))
   return request.post('/admin/exports/archives', payload)
 }
 

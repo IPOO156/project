@@ -9,9 +9,12 @@
  * 这类孤立令牌会在 initAuthState() 启动清理中被清除，避免未登录直接进入系统。
  */
 
+import { REMEMBER_ME_KEY } from '@/shared/constants/storageKeys'
+import { clearIdentityCaches } from './accountCache'
+
 const TOKEN_KEY = 'token'
 const REFRESH_TOKEN_KEY = 'refresh_token'
-const REMEMBER_KEY = 'remember_me'
+const REMEMBER_KEY = REMEMBER_ME_KEY
 
 /**
  * 登录会话代次：登录写入 / 登出清除时递增。
@@ -93,4 +96,8 @@ export function initAuthState(): void {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(REFRESH_TOKEN_KEY)
   }
+
+  // 孤立令牌、会话过期或存储被手动清除后，账号级身份/PII 缓存不得继续保留。
+  // 有效会话存在时，允许从旧 localStorage 或当前 sessionStorage 恢复身份缓存。
+  if (!getToken()) clearIdentityCaches()
 }

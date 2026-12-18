@@ -150,6 +150,7 @@ onMounted(() => {
           <el-form-item label="证书名称" required
             ><el-input
               v-model="page.form.certName"
+              v-suggest="'certificate'"
               placeholder="例：全国计算机等级考试二级（Java）"
           /></el-form-item>
           <el-form-item label="获得时间" required

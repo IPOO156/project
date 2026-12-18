@@ -2,7 +2,7 @@ import type { UploadUserFile } from 'element-plus'
 import type { FormRecord } from './useFormRecords'
 import type { ApplicationType } from '@/shared/types/types'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, reactive, ref, toRaw, watch } from 'vue'
+import { computed, provide, reactive, ref, toRaw, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { deleteActivity, getActivityDetail, withdrawActivity } from '@/shared/api/activities'
 import { getProfileInfo } from '@/shared/api/student'
@@ -12,7 +12,12 @@ import {
   mapDetailToForm,
   submitApplication,
 } from '@/shared/api/submission'
-import { toDateString } from '@/shared/api/submission/payload'
+import { achievementPrefillKey } from '@/shared/api/submission/achievement-prefill'
+import { inspectProofMaterials, toDateString } from '@/shared/api/submission/payload'
+import {
+  isResearchStarEditDisabled,
+  RESEARCH_STAR_EDIT_DISABLED_REASON,
+} from '@/shared/utils/researchStarEdit'
 import {
   buildSemesterEndMonthDisabledDate,
   buildSemesterMonthDisabledDate,
@@ -29,7 +34,7 @@ import { useFormDraft } from './useFormDraft'
 import { useFormEdit } from './useFormEdit'
 import { DRAFT_LOCAL_ID, useFormRecords } from './useFormRecords'
 import { useScoreIndicator } from './useScoreIndicator'
-import { semesterEndDateOf } from './useSemesters'
+import { semesterEndDateOf, useSemesters } from './useSemesters'
 
 /**
  * 学期-日期联动配置：当表单存在「学期」+「月份日期」联动校验时启用。
@@ -124,12 +129,13 @@ export function useApplicationPage<F extends Record<string, unknown>>(
   // autoRestore=false：申报表单默认空白，不自动回填草稿；修改草稿走下拉记录"编辑"回填
   // minDraftFields：必填字段未填齐前不建后端草稿（扩展表 NOT NULL 列会被后端 409 拒绝），仅本地兜底
   // extras：扩展信息不在 form 内，需一并并入草稿/建草稿请求体（提交路径 doSubmit 已合并）
-  const { clearDraft, saveNow, setRecordId } = useFormDraft(effectiveDraftKey, form, {
-    autoRestore: false,
-    type,
-    minDraftFields: requiredFields.map((f) => f.key),
-    extras: extendedForm,
-  })
+  const { clearDraft, saveNow, saveNowWithStatus, flushForSubmit, resumeAutosave, setRecordId } =
+    useFormDraft(effectiveDraftKey, form, {
+      autoRestore: false,
+      type,
+      minDraftFields: requiredFields.map((f) => f.key),
+      extras: extendedForm,
+    })
   const {
     records,
     loadRecords,
@@ -192,7 +198,7 @@ export function useApplicationPage<F extends Record<string, unknown>>(
     correctionForm,
     openCorrection,
     enrichCorrectionSnapshot,
-    closeCorrection,
+    closeCorrection: closeCorrectionPanel,
     setChangedField,
     removeChangedField,
     submitCorrectionRequest,
@@ -213,14 +219,27 @@ export function useApplicationPage<F extends Record<string, unknown>>(
   const detailLoading = ref(false)
   // 详情请求序号：快速切换记录或关闭弹窗后，晚到的响应不得覆盖当前内容/重新打开弹窗
   let viewSeq = 0
+  // 编辑详情独立代次：取消/reset/新 edit 使旧请求失效；同时校验 row.id，避免跨记录回填
+  let editSeq = 0
+  // 纠错详情代次：关闭弹窗或改开另一条记录后，旧响应不得补快照或弹警告
+  let correctionSeq = 0
+  // 任何关闭路径（含纠错提交成功后内部关闭）都作废在途详情；仅在 true→false 时递增，
+  // 打开另一条记录仍由 handleCorrection 自己的 seq 管理。
+  watch(correctionVisible, (visible) => {
+    if (!visible) correctionSeq += 1
+  })
   /** 详情接口不可用：编辑/查看按列表摘要降级，提示用户缺失字段 */
   const detailUnavailable = ref(false)
 
-  async function doSubmit(data: Record<string, unknown>) {
+  async function doSubmit() {
     submitting.value = true
     try {
+      // 查重期间可能仍有防抖自动保存；进入真正提交前先暂停并等待在途/排队请求，
+      // 然后重新读取已被 createDraft 回填的 id，避免正式 POST 与草稿 POST 双建。
+      await flushForSubmit()
+      const latestData = toRaw(form) as Record<string, unknown>
       const submitData = {
-        ...toRaw(data),
+        ...latestData,
         role: extendedForm.role || undefined,
         certNumber: extendedForm.certNumber || undefined,
         issuingAuthority: extendedForm.issuingAuthority || undefined,
@@ -230,9 +249,8 @@ export function useApplicationPage<F extends Record<string, unknown>>(
       // 编辑已存在的后端记录时带上 recordId：submitApplication 内部改走 PUT 更新，
       // 避免「编辑后提交」变成新增一条、旧记录残留。
       const editing = editingId.value
-      // 自动保存已建过后端草稿（form.archiveId/applicationId）时，正式提交复用该 id，
-      // 走 PUT 更新为待审批，避免残留一条草稿（报告 #7）
-      const draftId = data.archiveId ?? data.applicationId
+      // 必须读取 flush 后的最新 form：慢 createDraft 可能在 await 期间才回填 id。
+      const draftId = latestData.archiveId ?? latestData.applicationId
       const recordId =
         editing && /^\d+$/.test(editing)
           ? Number(editing)
@@ -248,7 +266,7 @@ export function useApplicationPage<F extends Record<string, unknown>>(
         addRecord(title, { ...submitData, status: 'pending' })
       }
       await clearDraft()
-      await loadRecords() // 提交成功后刷新真实列表，新记录以真实 id/状态展示
+      await loadRecords(true) // 提交成功后强制刷新，避免命中进入页面前的目录缓存
       // 申报提交成功消息由后端 MessageProduceAspect 在 submit 成功后自动写入 user_messages（archive→「申报提交成功」/award→「奖项申报提交成功」）。
       // 前端不再本地注入重复消息：假 id（notif-*）会让消息中心归档/已读请求后端 400，且刷新即消失。
       ElMessage.success('申报提交成功')
@@ -267,6 +285,8 @@ export function useApplicationPage<F extends Record<string, unknown>>(
         ElMessage.error(err.message)
       }
     } finally {
+      // clearDraft 的代次已阻止成功后的旧请求；统一恢复可让用户下一次新申报继续自动保存。
+      resumeAutosave()
       submitting.value = false
     }
   }
@@ -282,6 +302,25 @@ export function useApplicationPage<F extends Record<string, unknown>>(
     })
     if (missing.length > 0) {
       ElMessage.warning(`请填写必填项：${missing.map((f) => f.label).join('、')}`)
+      return
+    }
+    // 必填数组非空不代表附件已上传成功：上传中/失败/无有效 fileId 的条目不能静默从
+    // evidenceFileIds 中消失。统一在这里拦截，避免提交缺少佐证的不完整申报。
+    const proofIssue = inspectProofMaterials(form.proofMaterials)
+    if (proofIssue === 'uploading') {
+      ElMessage.warning('附件仍在上传，请等待上传完成后再提交')
+      return
+    }
+    if (proofIssue === 'failed') {
+      ElMessage.warning('存在上传失败的附件，请重新上传或删除后再提交')
+      return
+    }
+    if (proofIssue === 'missing-file-id') {
+      ElMessage.warning(
+        isResearchStarEditDisabled(type)
+          ? '科研之星子项目仅支持已上传文件，请将成果墙附件下载后重新上传，或删除该附件后再提交'
+          : '佐证材料中存在尚未取得有效文件 id 的附件，请重新上传或删除后再提交',
+      )
       return
     }
     // 起止时间先后校验：指南明确要求结束时间不得早于开始时间，本地先拦截，避免提交后才被后端拒绝
@@ -327,27 +366,34 @@ export function useApplicationPage<F extends Record<string, unknown>>(
         certNumber: extendedForm.certNumber || undefined,
         acquisitionDate: extendedForm.acquisitionDate || undefined,
       })
-      if (ok) await doSubmit(toRaw(form))
+      if (ok) await doSubmit()
     } finally {
       duplicateChecking = false
     }
   }
 
   async function handleSaveDraft() {
-    // 连点保护：saveNow 期间按钮保持 loading，重复点击直接忽略
-    if (draftSaving.value) return
+    // 连点保护：saveNow 期间按钮保持 loading；正式提交期间也不得再启动新的草稿保存。
+    if (draftSaving.value || submitting.value || duplicateChecking) return
     draftSaving.value = true
     try {
       // 草稿双写：本地 localStorage 兜底，同时调用 isDraft=1 建后端草稿 / autosave 更新。
       // 必须等后端保存结束再刷新列表：后端保存成功会删掉本地副本，列表只保留一条草稿记录，
       // 否则本地草稿与后端草稿同时出现（2026-11-10 修复重复展示）。
       // 保存后表单转空白待填写态：修改草稿需在下拉记录里点"编辑"回填，正常情况表单保持空白。
-      const backendSaved = await saveNow()
+      const { backendSaved, localStatus } = await saveNowWithStatus()
+      if (localStatus === 'empty') return
+      if (!backendSaved && localStatus === 'failed') {
+        ElMessage.error('草稿保存失败：后端与本地存储均不可用，请保留当前填写内容并稍后重试')
+        return
+      }
       currentStatus.value = 'draft'
-      await loadRecords()
+      await loadRecords(true)
       resetForm()
       cancelEdit()
-      ElMessage.success(backendSaved ? '草稿已保存' : '草稿已保存到本地')
+      ElMessage.success(
+        backendSaved ? '草稿已保存' : localStatus === 'saved' ? '草稿已保存到本地' : '草稿已保存',
+      )
     } finally {
       draftSaving.value = false
     }
@@ -357,7 +403,14 @@ export function useApplicationPage<F extends Record<string, unknown>>(
     try {
       await ElMessageBox.confirm('确定撤回？', '撤回确认', { type: 'warning' })
       await withdrawActivity(Number(row.id), activityCategoryOf(appType))
-      updateRecord(row.id, { status: 'withdrawn' })
+      // 现网撤回后为 status=4（已撤销），不是文档旧口径的草稿。
+      // 同步后端操作开关，避免旧的 can_withdraw/can_edit 让按钮残留并重复请求。
+      updateRecord(row.id, {
+        status: 'withdrawn',
+        canEdit: false,
+        canWithdraw: false,
+        canDelete: true,
+      })
       ElMessage.success('已撤回')
     } catch {
       /* cancel */
@@ -400,17 +453,26 @@ export function useApplicationPage<F extends Record<string, unknown>>(
   }
 
   async function handleEditClick(row: Record<string, unknown>) {
+    if (isResearchStarEditDisabled(type)) {
+      ElMessage.warning(RESEARCH_STAR_EDIT_DISABLED_REASON)
+      return
+    }
     // 进入编辑即作废在途的查看详情响应：避免晚到的详情把刚关闭的查看弹窗重新打开
     viewSeq += 1
+    const seq = ++editSeq
     // 后端真实记录（非本地临时 rec- / draft-local 记录）：拉取 6.2 详情补齐表单字段（列表仅含摘要字段）
     const rowId = asText(row.id)
+    const targetId = rowId
     const isBackendRecord = Boolean(rowId) && rowId !== DRAFT_LOCAL_ID && !rowId.startsWith('rec-')
+    // 先锁定编辑目标：await 后除代次外还要确认 editingId 仍是该 row.id。
+    startEdit(row as unknown as FormRecord)
     // 真实记录回填其 id，后续自动保存走 autosave；本地草稿若已关联后端草稿（backendId），
     // 同样回填该 id，避免再次保存时又 POST 一条新草稿；无关联时才走 isDraft=1 建草稿
     setRecordId(isBackendRecord ? Number(rowId) : (asOptionalNumber(row.backendId) ?? null))
     if (isBackendRecord) {
       try {
         const detail = await getActivityDetail(Number(rowId), activityCategoryOf(appType))
+        if (seq !== editSeq || editingId.value !== targetId) return
         // 后端业务字段嵌在 detail.detail（后端字段名），按类型逆向映射为前端表单字段后并入 row，
         // 否则 emptyForm() 循环全部落空 → 表单空白（2026-08-31 修复）。
         // 注意不能用 {...row, ...detail} 直接展开：会把 row.status 覆盖成后端数字状态码
@@ -421,11 +483,14 @@ export function useApplicationPage<F extends Record<string, unknown>>(
         }
         detailUnavailable.value = false
       } catch (error) {
+        if (seq !== editSeq || editingId.value !== targetId) return
         // 详情接口不可用：保留列表摘要字段，按真实失败原因提示（仅 404/405 才是接口不存在）
         detailUnavailable.value = true
         ElMessage.warning(detailLoadFailureText(error, 'edit'))
       }
     }
+    // 本地/无详情请求同样在同步回填前再次确认目标，防止 await 期间被取消或切换。
+    if (seq !== editSeq) return
     Object.keys(emptyForm()).forEach((key) => {
       if (!(key in row)) return
       // 配置了学期-月份联动的字段，日期选择器统一为 YYYY-MM；详情接口返回的是 YYYY-MM-DD，
@@ -443,7 +508,6 @@ export function useApplicationPage<F extends Record<string, unknown>>(
     extendedForm.validityPeriod = asText(row.validityPeriod)
     currentStatus.value = asText(row.status) || 'draft'
     rejectionReason.value = asText(row.rejectedReason)
-    startEdit(row as unknown as FormRecord)
   }
 
   /**
@@ -481,6 +545,8 @@ export function useApplicationPage<F extends Record<string, unknown>>(
     resetForm()
   }
   function resetForm() {
+    // 取消/提交成功/外部重置均使尚未完成的编辑详情失效，晚到响应不得回填已清空表单。
+    editSeq += 1
     Object.assign(form, emptyForm())
     resetExtendedForm()
     currentStatus.value = ''
@@ -492,6 +558,8 @@ export function useApplicationPage<F extends Record<string, unknown>>(
     openIndicator(type, row.title || '')
   }
   async function handleCorrection(row: FormRecord) {
+    const seq = ++correctionSeq
+    const targetId = String(row.id)
     openCorrection(row)
     // 列表接口只返回摘要，纠错的「变更字段」需要完整字段：先拉详情补全快照
     const isBackendRecord =
@@ -499,11 +567,31 @@ export function useApplicationPage<F extends Record<string, unknown>>(
     if (!isBackendRecord) return
     try {
       const detail = await getActivityDetail(Number(row.id), activityCategoryOf(appType))
+      if (
+        seq !== correctionSeq ||
+        !correctionVisible.value ||
+        String(correctionData.value?.id ?? '') !== targetId
+      ) {
+        return
+      }
       if (detail) enrichCorrectionSnapshot(mapDetailToForm(type, detail))
     } catch (error) {
+      if (
+        seq !== correctionSeq ||
+        !correctionVisible.value ||
+        String(correctionData.value?.id ?? '') !== targetId
+      ) {
+        return
+      }
       // 详情拉取失败：仅可修改列表摘要里已有的字段，按真实原因提示而不是静默降级
       ElMessage.warning(detailLoadFailureText(error, 'correction'))
     }
+  }
+
+  /** 关闭纠错并作废在途详情；提交成功后 useCorrection 内部关闭时也需同步代次 */
+  function closeCorrection() {
+    correctionSeq += 1
+    closeCorrectionPanel()
   }
   async function viewRecord(row: FormRecord) {
     // 记录本次查看序号：用户快速点两行或中途关闭弹窗时，晚到的详情响应直接丢弃
@@ -544,6 +632,80 @@ export function useApplicationPage<F extends Record<string, unknown>>(
   function init() {
     loadEnrollmentInfo()
   }
+
+  /**
+   * 成果墙选材回填（12.2 extra）。只覆盖当前表单已有字段和扩展字段，
+   * 不替用户选择竞赛类型等申报专属必填项，也不自动提交。
+   */
+  function prefillFromAchievement(extra: Record<string, unknown>) {
+    const nameFieldByType: Record<string, string> = {
+      competition: 'competitionName',
+      scholarship: 'awardName',
+      certificate: 'certName',
+      research: 'projectName',
+      training: 'projectName',
+      socialPractice: 'activityName',
+      innovation: 'companyName',
+      internship: 'company',
+      bookReport: 'bookName',
+    }
+    const nameField = nameFieldByType[type]
+    if (
+      nameField &&
+      nameField in form &&
+      extra.certificateName &&
+      !String((form as Record<string, unknown>)[nameField] ?? '').trim()
+    ) {
+      ;(form as Record<string, unknown>)[nameField] = String(extra.certificateName)
+    }
+
+    // 证书获得日期只对应获奖/取得时间，不能填入实习或项目的开始日期。
+    // 仅映射语义明确的获奖/取得日期；科研项目开始、实习/实践开始日期不能用获奖日期代替。
+    const obtainedDateField = {
+      competition: 'awardDate',
+      scholarship: 'acquireDate',
+      certificate: 'certDate',
+    }[type]
+    if (
+      obtainedDateField &&
+      obtainedDateField in form &&
+      !String((form as Record<string, unknown>)[obtainedDateField] ?? '')
+    ) {
+      const obtained = toDateString(extra.obtainedTime)
+      if (obtained) {
+        ;(form as Record<string, unknown>)[obtainedDateField] = obtained.slice(0, 7)
+      }
+    }
+
+    const formRecord = form as Record<string, unknown>
+    if ('semester' in form && extra.semesterId != null && !String(formRecord.semester ?? '')) {
+      const applySemester = () => {
+        const semester = semesterOptions.value.find((item) => item.id === Number(extra.semesterId))
+        if (semester && !String(formRecord.semester ?? '')) formRecord.semester = semester.value
+      }
+      if (semesterOptions.value.length) applySemester()
+      else void loadSemesters().then(applySemester)
+    }
+
+    if (!extendedForm.certNumber && extra.certificateNo != null) {
+      extendedForm.certNumber = String(extra.certificateNo)
+    }
+    if (!extendedForm.issuingAuthority && extra.issuingUnit != null) {
+      extendedForm.issuingAuthority = String(extra.issuingUnit)
+    }
+    if (!extendedForm.role && extra.participantRole != null) {
+      extendedForm.role = String(extra.participantRole)
+    }
+    if (type === 'competition' && extra.awardLevel && !String(formRecord.awardLevel ?? '')) {
+      formRecord.awardLevel = String(extra.awardLevel)
+    }
+    if (type === 'certificate' && extra.certificateType && !String(formRecord.certType ?? '')) {
+      formRecord.certType = String(extra.certificateType)
+    }
+  }
+
+  const { semesterOptions, load: loadSemesters } = useSemesters()
+  provide(achievementPrefillKey, prefillFromAchievement)
 
   return {
     form,

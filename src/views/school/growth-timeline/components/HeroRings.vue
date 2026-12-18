@@ -12,6 +12,7 @@ import {
   toRef,
   watch,
 } from 'vue'
+import { createRafLoop } from '../composables/heroRingsAnimation'
 import { useRingEffects } from '../composables/useRingEffects'
 import { useSemesterRings } from '../composables/useSemesterRings'
 import HeroRingsElectrons from './HeroRingsElectrons.vue'
@@ -134,20 +135,17 @@ const electrons = computed<ElectronItem[]>(() => {
   return result
 })
 
-let rafId: number | null = null
 /** 电子入场延时：组件卸载时需清理，避免定时器在销毁后改状态 */
 let electronsTimer: number | null = null
 
-function tick() {
-  if (!props.paused) {
-    const updated: Record<string, number> = {}
-    electrons.value.forEach((electron) => {
-      updated[electron.id] = (electronAngles.value[electron.id] + electron.speed) % 360
-    })
-    electronAngles.value = updated
-  }
-  rafId = requestAnimationFrame(tick)
-}
+const rafLoop = createRafLoop(() => {
+  if (props.paused) return
+  const updated: Record<string, number> = {}
+  electrons.value.forEach((electron) => {
+    updated[electron.id] = (electronAngles.value[electron.id] + electron.speed) % 360
+  })
+  electronAngles.value = updated
+})
 
 const electronsVisible = ref(false)
 const scrollY = ref(0)
@@ -281,7 +279,7 @@ function handleElectronLeave() {
 }
 
 onMounted(() => {
-  rafId = requestAnimationFrame(tick)
+  rafLoop.start()
   electronsTimer = window.setTimeout(() => {
     electronsVisible.value = true
     electronsTimer = null
@@ -294,14 +292,19 @@ onMounted(() => {
   motionQuery.addEventListener('change', syncReducedMotion)
 })
 
-// keep-alive 缓存后滚动容器可能变化：激活时重新绑定并取一次当前滚动位置
-onActivated(bindScroll)
-onDeactivated(unbindScroll)
+// keep-alive 缓存后滚动容器可能变化：激活时重新绑定并取一次当前滚动位置。
+// 首次 activated 与 mounted 紧邻，bindScroll/rafLoop 自身幂等，不会重复注册。
+onActivated(() => {
+  rafLoop.start()
+  bindScroll()
+})
+onDeactivated(() => {
+  rafLoop.stop()
+  unbindScroll()
+})
 
 onBeforeUnmount(() => {
-  if (rafId) {
-    cancelAnimationFrame(rafId)
-  }
+  rafLoop.stop()
   if (electronsTimer != null) {
     window.clearTimeout(electronsTimer)
     electronsTimer = null

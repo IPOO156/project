@@ -89,12 +89,25 @@ export function transferAuditTask(
   return request.post(`/teacher/audits/${taskId}/transfer`, payload)
 }
 
+/** 撤销原因由后端必填；在 UI 和 API 边界同时拦截空白值。 */
+export function validateRevokeReason(value: unknown): true | string {
+  const reason = typeof value === 'string' ? value.trim() : ''
+  if (!reason) return '请填写撤销原因'
+  if (reason.length > 200) return '撤销原因不能超过 200 字'
+  return true
+}
+
 /** 撤销已审核记录（接口层面仅 admin 角色可调） */
 export function revokeAuditTask(
   taskId: number,
   payload?: AuditRevokePayload,
 ): Promise<AuditRevokeResult> {
-  return request.post(`/teacher/audits/${taskId}/revoke`, payload)
+  const validation = validateRevokeReason(payload?.revokeReason)
+  if (validation !== true) return Promise.reject(new Error(validation))
+  return request.post(`/teacher/audits/${taskId}/revoke`, {
+    ...payload,
+    revokeReason: payload?.revokeReason?.trim(),
+  })
 }
 
 /* ===================== 我的审核记录（/teacher/audits/history）===================== */

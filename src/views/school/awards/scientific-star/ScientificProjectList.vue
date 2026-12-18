@@ -125,6 +125,7 @@ onMounted(() => {
     alert-description="请填写科研项目信息。"
     :show-alert="false"
     :show-records="true"
+    readonly
     :records="page.records"
     :submitting="page.submitting"
     :saving="page.draftSaving"
@@ -132,6 +133,8 @@ onMounted(() => {
     :status="page.currentStatus"
     :rejection-reason="page.rejectionReason"
     :enrollment-info="page.enrollmentInfo"
+    edit-disabled
+    edit-disabled-reason="当前后端不支持编辑，请查看或重新申报"
     @save-draft="page.handleSaveDraft"
     @submit="page.handleSubmit"
     @view="(row: FormRecord) => page.viewRecord(row)"

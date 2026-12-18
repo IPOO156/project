@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowRight, KeyRound, Lock, Moon, Shield, Sun, User } from 'lucide-vue-next'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useThemeRipple } from '@/composables/useThemeRipple'
 import { isRoleMatchedLoginTab } from '@/shared/config/teacherModuleRegistry'
@@ -26,9 +26,9 @@ const {
   backendCaptcha,
   captchaFailed,
   captchaRefreshKey,
-  usernameInputRef,
-  passwordInputRef,
-  captchaInputRef,
+  setUsernameInputRef,
+  setPasswordInputRef,
+  setCaptchaInputRef,
   refreshCaptcha,
   switchLoginType,
   checkCapsLock,
@@ -82,11 +82,17 @@ function openForgotPassword() {
   forgotVisible.value = true
 }
 
+let entranceTimer: ReturnType<typeof setTimeout> | undefined
+
 onMounted(() => {
-  setTimeout(() => {
+  entranceTimer = setTimeout(() => {
     isEntered.value = true
     showCard.value = true
   }, 50)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(entranceTimer)
 })
 </script>
 
@@ -288,7 +294,7 @@ onMounted(() => {
                       loginType === 'student' ? '学号 / 用户名' : '管理员账号'
                     }}</label>
                     <el-input
-                      ref="usernameInputRef"
+                      :ref="setUsernameInputRef"
                       v-model="loginForm.username"
                       placeholder=" "
                       :prefix-icon="User"
@@ -306,7 +312,7 @@ onMounted(() => {
                   >
                     <label class="login__floating-label">密码</label>
                     <el-input
-                      ref="passwordInputRef"
+                      :ref="setPasswordInputRef"
                       v-model="loginForm.password"
                       type="password"
                       placeholder=" "
@@ -331,7 +337,7 @@ onMounted(() => {
                     >
                       <label class="login__floating-label">验证码</label>
                       <el-input
-                        ref="captchaInputRef"
+                        :ref="setCaptchaInputRef"
                         v-model="loginForm.captcha"
                         placeholder=" "
                         :prefix-icon="Shield"

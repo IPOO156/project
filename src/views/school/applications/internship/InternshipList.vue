@@ -138,6 +138,7 @@ onMounted(() => {
           <el-form-item label="实习公司" required
             ><el-input
               v-model="page.form.company"
+              v-suggest="'internship_company'"
               placeholder="例：杭州海康威视数字技术股份有限公司"
           /></el-form-item>
           <el-form-item label="实习地点" required>

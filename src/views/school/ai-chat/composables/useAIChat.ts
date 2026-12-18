@@ -19,9 +19,9 @@ import type {
  * 后端不可用（网络错误 / 超时 / 接口未实现 404 / 网关 5xx 非业务响应）时，
  * 回退本地模拟回复与知识库逻辑并在消息上标注“离线模式”，保证纯前端也能演示。
  *
- * 向后兼容设计：
- * - 实例级 messages/loading，每个 useAIChat() 调用方拥有独立消息列表
- *   （AIChatDrawer 与 AIChat 独立页互不干扰）
+ * 状态设计：
+ * - 会话、消息、请求控制器与代次均为模块级共享，AIChatDrawer 与 AIChat
+ *   独立页始终展示同一会话，同一时刻只有一个活动流
  * - 旧 API 签名不变：sendMessage(text) / clearMessages() / formatTime
  *   AIChatDrawer 解构 { messages, loading, sendMessage } 零改动
  */
@@ -40,7 +40,6 @@ import {
   sendAIMessage,
   sendAIMessageStream,
 } from '@/shared/api/ai-chat'
-import { sendMessage as apiSendMessageOffline } from '../services/offlineChat'
 import { parseMarkdownToRichContent } from '../utils/richText'
 
 // 重新导出类型，保持旧的 `import type { ChatMessage } from './useAIChat'` 可用
@@ -89,37 +88,41 @@ function isBackendUnavailable(err: unknown): boolean {
   return false
 }
 
-// ── 模块级状态：多对话管理（所有 useAIChat 实例共享，AIChatDrawer 不触碰会话列表）──
+// ── 模块级会话状态：抽屉与完整页必须共享同一份消息、请求和当前会话 ──
 const conversations = ref<Conversation[]>([])
 const currentConversationId = ref<number | null>(null)
+const messages = ref<ChatMessage[]>(createWelcomeMessages())
+const loading = ref(false)
+/** 当前是否正在流式生成（用于发送/停止按钮切换） */
+const isStreaming = ref(false)
+/** 最近一次 AI 请求是否失败（用于展示“重新生成”重试入口） */
+const error = ref(false)
+/**
+ * 当前是否处于离线回退状态：后端不可用、回复由本地模拟产生时为 true。
+ * 用于顶栏展示真实连接状态，避免离线时仍显示“在线”。
+ */
+const offlineMode = ref(false)
+/** 历史详情加载中：此时禁止发送，避免旧详情覆盖刚发出的消息 */
+const historyLoading = ref(false)
+/** 当前流式请求的中断控制器（停止生成 / 切换会话 / 清空时中断） */
+let abortController: AbortController | null = null
+/** 最近一次提问文本（无可重生成的本轮助手消息时，重发该问题） */
+let lastUserText = ''
+/** 最近一次提问的附件 ID（重新发送时需一并带上） */
+let lastUserAttachmentIds: number[] = []
+/** 本轮最近一条可重新生成的助手消息；新问题发出时立即失效 */
+let lastAssistantMessageId: number | null = null
+/**
+ * 会话代次：发送/重生成/历史详情请求发起时捕获，响应写回前校验。
+ * 清空、新建、切换会话都会递增，晚到的旧回复直接丢弃，避免落进新会话。
+ */
+let conversationEpoch = 0
+/** 会话列表请求代次：账号 reset 后，旧账号的列表响应不得回填 */
+let conversationListEpoch = 0
+/** 进行中的会话列表请求，供多个挂载点复用，避免重复拉取 */
+let conversationsRequest: Promise<void> | null = null
 
 export function useAIChat() {
-  // ── 实例级状态（保持现状，AIChatDrawer 无感知）──
-  const messages = ref<ChatMessage[]>(createWelcomeMessages())
-  const loading = ref(false)
-  /** 当前是否正在流式生成（用于发送/停止按钮切换） */
-  const isStreaming = ref(false)
-  /** 当前流式请求的中断控制器（停止生成 / 切换会话 / 清空时中断） */
-  let abortController: AbortController | null = null
-  /** 最近一次 AI 请求是否失败（用于展示“重新生成”重试入口） */
-  const error = ref(false)
-  /**
-   * 当前是否处于离线回退状态：后端不可用、回复由本地模拟产生时为 true。
-   * 用于顶栏展示真实连接状态，避免离线时仍显示“在线”。
-   */
-  const offlineMode = ref(false)
-  /** 最近一次提问文本（重试时重新生成对应回复，不重复追加用户气泡） */
-  let lastUserText = ''
-  /** 最近一次提问的附件 ID（重新生成走 fallback 同步接口时需一并带上） */
-  let lastUserAttachmentIds: number[] = []
-  /** 最近一条可重新生成的助手消息（在线模式下后端的 messageId） */
-  let lastAssistantMessageId: number | null = null
-  /**
-   * 会话代次：发送/重生成请求发起时捕获，响应写回前校验。
-   * 清空、新建、切换会话都会递增，晚到的旧回复直接丢弃，避免落进新会话。
-   */
-  let conversationEpoch = 0
-
   /** 追加用户消息气泡（附件先在本地展示，后端只接收 attachmentIds） */
   function pushUserMessage(text: string, attachments: ChatAttachment[] = []) {
     messages.value.push({
@@ -144,8 +147,9 @@ export function useAIChat() {
 
   /** 离线回退：调用本地模拟回复，并标记“离线模式” */
   async function requestOfflineReply(text: string): Promise<ChatMessage> {
+    // 动态加载避免 sessionReset → useAIChat → offlineChat → stores → userStore 的初始化循环。
+    const { sendMessage: apiSendMessageOffline } = await import('../services/offlineChat')
     const result = await apiSendMessageOffline(text)
-    offlineMode.value = true
     return {
       id: result.message.id,
       role: 'ai',
@@ -156,11 +160,13 @@ export function useAIChat() {
     }
   }
 
-  /** 确保当前会话存在：未绑定时先创建（流式/同步/重新生成共用） */
-  async function ensureConversation(): Promise<number> {
+  /** 确保当前会话存在；等待创建期间若已切换/清空/登出，则返回 null 并放弃本次请求 */
+  async function ensureConversation(epoch: number): Promise<number | null> {
+    if (epoch !== conversationEpoch) return null
     let cid = currentConversationId.value
     if (cid == null) {
       const conv = await createAIConversation()
+      if (epoch !== conversationEpoch) return null
       cid = conv.conversationId
       currentConversationId.value = cid
       void loadConversations()
@@ -169,9 +175,15 @@ export function useAIChat() {
   }
 
   /** 在线发送（同步接口，作为旧后端/流式不可用时的降级路径）：返回助手消息 */
-  async function requestOnlineReply(text: string, attachmentIds?: number[]): Promise<ChatMessage> {
-    const cid = await ensureConversation()
+  async function requestOnlineReply(
+    text: string,
+    attachmentIds: number[] | undefined,
+    epoch: number,
+  ): Promise<ChatMessage | null> {
+    const cid = await ensureConversation(epoch)
+    if (cid == null || epoch !== conversationEpoch) return null
     const res: AISendMessageResult = await sendAIMessage(cid, text, attachmentIds)
+    if (epoch !== conversationEpoch) return null
     offlineMode.value = false
     // 后端返回结构化富文本时优先按块渲染；未返回或 blocks 为空再退回本地 markdown 解析
     const richContent = res.richContent?.blocks?.length
@@ -227,9 +239,10 @@ export function useAIChat() {
     let err = streamError
     if (isStreamEndpointMissing(err)) {
       try {
-        const reply = await requestOnlineReply(text, attachmentIds)
-        if (epoch !== conversationEpoch) return
+        const reply = await requestOnlineReply(text, attachmentIds, epoch)
+        if (!reply || epoch !== conversationEpoch) return
         messages.value.push(reply)
+        lastAssistantMessageId = Number(reply.id) || null
         error.value = false
         return
       } catch (syncErr) {
@@ -240,6 +253,7 @@ export function useAIChat() {
     if (isBackendUnavailable(err)) {
       const reply = await requestOfflineReply(text)
       if (epoch !== conversationEpoch) return
+      offlineMode.value = true
       messages.value.push(reply)
       lastAssistantMessageId = null
       error.value = false
@@ -255,7 +269,8 @@ export function useAIChat() {
    * 用户停止或流未建立时按 markStopped / fallbackReply 收尾。
    */
   async function requestStreamingReply(text: string, attachmentIds?: number[]) {
-    const epoch = conversationEpoch
+    // 每次发送都是新一代请求：即使上一轮刚 done，也不能让旧 messageId 参与本轮重试。
+    const epoch = ++conversationEpoch
     const placeholder: ChatMessage = {
       id: `ai-stream-${Date.now()}`,
       role: 'ai',
@@ -272,7 +287,8 @@ export function useAIChat() {
     isStreaming.value = true
 
     try {
-      const cid = await ensureConversation()
+      const cid = await ensureConversation(epoch)
+      if (cid == null || epoch !== conversationEpoch) return
       await sendAIMessageStream(
         cid,
         text,
@@ -330,6 +346,9 @@ export function useAIChat() {
 
   /** 请求 AI 回复并写入消息列表；成功/离线回退清除错误状态，真实业务错误展示错误气泡 */
   async function requestAIReply(text: string, attachmentIds?: number[]) {
+    if (loading.value || historyLoading.value) return
+    // 新问题/重发开始后，上一轮助手消息不再属于本轮可 regenerate 对象。
+    lastAssistantMessageId = null
     loading.value = true
     error.value = false
     try {
@@ -347,7 +366,10 @@ export function useAIChat() {
 
   /** 重新生成：调用后端 regenerateAIMessage，失败时按同样策略回退 */
   async function requestRegenerate(cid: number, messageId: number) {
-    const epoch = conversationEpoch
+    if (loading.value || historyLoading.value) return
+    const epoch = ++conversationEpoch
+    // 本次 regenerate 再失败时，下一次 retry 应重发用户问题而非反复 regenerate 旧消息。
+    lastAssistantMessageId = null
     loading.value = true
     try {
       const res: AIRegenerateResult = await regenerateAIMessage(cid, messageId)
@@ -370,6 +392,7 @@ export function useAIChat() {
       if (isBackendUnavailable(err)) {
         const reply = await requestOfflineReply(lastUserText)
         if (epoch !== conversationEpoch) return
+        offlineMode.value = true
         messages.value.push(reply)
         lastAssistantMessageId = null
         error.value = false
@@ -392,7 +415,7 @@ export function useAIChat() {
     _options?: { delay?: number; attachments?: ChatAttachment[] },
   ) {
     const trimmed = text.trim()
-    if (!trimmed || loading.value) return
+    if (!trimmed || loading.value || historyLoading.value) return
 
     const attachments = _options?.attachments ?? []
     lastUserText = trimmed
@@ -403,7 +426,7 @@ export function useAIChat() {
 
   /** 重新生成最近一次 AI 回复（在线有真实消息 ID 时走 regenerateAIMessage） */
   async function retry() {
-    if (loading.value || !lastUserText) return
+    if (loading.value || historyLoading.value || !lastUserText) return
     const last = messages.value[messages.value.length - 1]
     if (last && last.role === 'ai' && (last.id.startsWith('ai-error-') || last.failed)) {
       messages.value.pop()
@@ -434,19 +457,31 @@ export function useAIChat() {
     lastUserText = ''
     lastUserAttachmentIds = []
     currentConversationId.value = null
+    historyLoading.value = false
   }
 
   // ── 会话管理（真实接口）──
 
-  /** 加载会话列表（GET /ai/conversations）；后端不可用时保持空列表（离线无历史） */
+  /** 加载会话列表（GET /ai/conversations）；并发调用复用同一请求 */
   async function loadConversations() {
-    try {
-      const res = await getAIConversations({ page: 1, per_page: 50 })
-      conversations.value = res.list ?? []
-    } catch {
-      conversations.value = []
-      offlineMode.value = true
-    }
+    if (conversationsRequest) return conversationsRequest
+    const listEpoch = conversationListEpoch
+    const request = (async () => {
+      try {
+        const res = await getAIConversations({ page: 1, per_page: 50 })
+        if (listEpoch !== conversationListEpoch) return
+        conversations.value = res.list ?? []
+      } catch {
+        if (listEpoch !== conversationListEpoch) return
+        conversations.value = []
+        offlineMode.value = true
+      } finally {
+        // reset 会递增 listEpoch 并开启新一代请求，旧请求不能清空新请求的复用锁。
+        if (listEpoch === conversationListEpoch) conversationsRequest = null
+      }
+    })()
+    conversationsRequest = request
+    return request
   }
 
   /** 新建对话：重置为欢迎语；会话由后端在首条消息发送时按需创建 */
@@ -457,6 +492,9 @@ export function useAIChat() {
     messages.value = createWelcomeMessages()
     error.value = false
     loading.value = false
+    historyLoading.value = false
+    lastUserText = ''
+    lastUserAttachmentIds = []
     return null
   }
 
@@ -469,15 +507,32 @@ export function useAIChat() {
     const epoch = conversationEpoch
     currentConversationId.value = id
     lastAssistantMessageId = null
+    lastUserText = ''
+    lastUserAttachmentIds = []
     loading.value = false
     error.value = false
+    historyLoading.value = true
     try {
       const detail = await getAIConversationMessages(id)
-      // 快速连点多个会话：只有仍是本次选择时才应用结果
+      // 快速连点多个会话：只有仍是本次选择时才应用结果；加载期间禁止发送，
+      // 因此这里可以整体替换消息，不会覆盖用户刚发出的新问题。
       if (epoch !== conversationEpoch || currentConversationId.value !== id) return
       const list: AIConversationMessage[] = detail.messages
-      const lastAssistant = [...list].reverse().find((m) => m.role === 'assistant')
+      let lastUserIndex = -1
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        if (list[i]?.role === 'user') {
+          lastUserIndex = i
+          break
+        }
+      }
+      // 只允许 regenerate 最后一条用户消息之后的助手回复；末尾用户消息未获回答时应重发。
+      const lastAssistant = [...list.slice(lastUserIndex + 1)]
+        .reverse()
+        .find((m) => m.role === 'assistant')
+      const lastUser = lastUserIndex >= 0 ? list[lastUserIndex] : undefined
       lastAssistantMessageId = lastAssistant ? lastAssistant.id : null
+      lastUserText = lastUser?.content ?? ''
+      lastUserAttachmentIds = lastUser?.attachments?.map((a) => a.fileId) ?? []
       messages.value = list.map((m) => {
         const isAi = m.role === 'assistant'
         const richContent = isAi
@@ -499,6 +554,14 @@ export function useAIChat() {
     } catch {
       if (epoch === conversationEpoch && currentConversationId.value === id) {
         messages.value = createWelcomeMessages()
+        lastAssistantMessageId = null
+        lastUserText = ''
+        lastUserAttachmentIds = []
+      }
+    } finally {
+      // 旧请求的 finally 不得提前解除最新会话的加载锁。
+      if (epoch === conversationEpoch && currentConversationId.value === id) {
+        historyLoading.value = false
       }
     }
   }
@@ -515,10 +578,7 @@ export function useAIChat() {
     }
     conversations.value.splice(idx, 1)
     if (currentConversationId.value === id) {
-      abortActiveStream()
-      currentConversationId.value = null
-      lastAssistantMessageId = null
-      messages.value = createWelcomeMessages()
+      clearMessages()
     }
     return true
   }
@@ -540,6 +600,15 @@ export function useAIChat() {
       // 后端未实现重命名接口时回滚本地标题，避免与服务端不一致
       conv.title = oldTitle
     }
+  }
+
+  /** 账号切换/登出时清空全部 AI 会话状态，并使旧账号的列表与详情响应失效 */
+  function reset() {
+    conversationListEpoch += 1
+    conversationsRequest = null
+    conversations.value = []
+    offlineMode.value = false
+    clearMessages()
   }
 
   /** 设置消息反馈（真实消息走 POST /ai/messages/{messageId}/feedback 持久化；离线/本地消息仅本地切换） */
@@ -572,7 +641,9 @@ export function useAIChat() {
     retry,
     conversations,
     currentConversationId,
+    historyLoading,
     loadConversations,
+    reset,
     createConversation,
     switchConversation,
     deleteConversation,

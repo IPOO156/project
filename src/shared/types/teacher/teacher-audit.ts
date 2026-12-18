@@ -188,7 +188,7 @@ export interface AuditRejectTemplate {
 
 /** 4.6 撤销已审核记录（仅 admin 角色） */
 export interface AuditRevokePayload {
-  revokeReason?: string
+  revokeReason: string
 }
 
 export interface AuditRevokeResult {

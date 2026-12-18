@@ -1,6 +1,7 @@
 import type { RawGuideResponse } from './applications'
 import { normalizeGuideResponse } from './applications'
 import request from './request'
+import { invalidateActivityCatalog } from './submission/activityCatalogState'
 
 /** 奖项总览统计（GET /awards/overview） */
 export function getAwardsOverview(): Promise<{
@@ -35,7 +36,15 @@ export function autosaveAward(
   statusLabel: string
   savedAt: string
 }> {
-  return request.put(`/awards/${applicationId}/autosave`, payload)
+  return request
+    .put<unknown, { applicationId: number; status: number; statusLabel: string; savedAt: string }>(
+      `/awards/${applicationId}/autosave`,
+      payload,
+    )
+    .then((result) => {
+      invalidateActivityCatalog()
+      return result
+    })
 }
 
 /** 奖项重复申报检测（POST /awards/duplicate-check） */

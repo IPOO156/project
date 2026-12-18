@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetActivityCatalog } from '@/shared/api/submission/activity-catalog'
 import { DRAFT_LOCAL_ID, useFormRecords } from '@/shared/composables/useFormRecords'
 
 const api = vi.hoisted(() => ({ getActivities: vi.fn() }))
@@ -22,6 +23,7 @@ function activity(over: Record<string, unknown> = {}) {
 beforeEach(() => {
   api.getActivities.mockReset()
   localStorage.clear()
+  resetActivityCatalog()
 })
 
 describe('useFormRecords 列表映射', () => {
@@ -159,6 +161,100 @@ describe('useFormRecords 列表映射', () => {
     await flush()
 
     expect(records.value).toEqual([])
+    expect(loading.value).toBe(false)
+  })
+
+  it('旧请求先返回时不得复位新请求的 loading，也不得覆盖已有列表', async () => {
+    api.getActivities.mockResolvedValueOnce({ total: 0, list: [] })
+    const { records, loading, loadRecords } = useFormRecords('competition')
+    await flush()
+
+    let resolveOld!: (value: { total: number; list: unknown[] }) => void
+    let resolveNew!: (value: { total: number; list: unknown[] }) => void
+    api.getActivities
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNew = resolve
+          }),
+      )
+
+    // 双方都强制回源，才能构造两次网络请求的新旧竞态。
+    const oldLoad = loadRecords(true)
+    const newLoad = loadRecords(true)
+    resolveOld({
+      total: 1,
+      list: [activity({ id: 1, archive_type: 'academic_competition', title: '旧结果' })],
+    })
+    await oldLoad
+
+    expect(loading.value).toBe(true)
+    expect(records.value).toEqual([])
+
+    resolveNew({
+      total: 1,
+      list: [activity({ id: 2, archive_type: 'academic_competition', title: '新结果' })],
+    })
+    await newLoad
+
+    expect(loading.value).toBe(false)
+    expect(records.value.map((r) => r.id)).toEqual(['2'])
+  })
+
+  it('旧请求晚到的成功或失败均不得覆盖最新列表及加载态', async () => {
+    api.getActivities.mockResolvedValueOnce({ total: 0, list: [] })
+    const { records, loading, loadRecords } = useFormRecords('competition')
+    await flush()
+
+    let rejectOld!: (reason: Error) => void
+    let resolveOldSuccess!: (value: { total: number; list: unknown[] }) => void
+    // 第一次旧请求晚到失败，再补一次旧请求晚到成功，分别验证 catch 与成功分支。
+    api.getActivities
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectOld = reject
+          }),
+      )
+      .mockResolvedValueOnce({
+        total: 1,
+        list: [activity({ id: 3, archive_type: 'academic_competition', title: '最新结果' })],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOldSuccess = resolve
+          }),
+      )
+      .mockResolvedValueOnce({
+        total: 1,
+        list: [activity({ id: 3, archive_type: 'academic_competition', title: '最新结果' })],
+      })
+
+    const oldFailure = loadRecords(true)
+    const latestAfterFailure = loadRecords(true)
+    rejectOld(new Error('旧请求失败'))
+    await oldFailure
+    await latestAfterFailure
+    expect(records.value.map((r) => r.id)).toEqual(['3'])
+    expect(loading.value).toBe(false)
+
+    const oldSuccess = loadRecords(true)
+    const latest = loadRecords(true)
+    await latest
+    resolveOldSuccess({
+      total: 1,
+      list: [activity({ id: 4, archive_type: 'academic_competition', title: '过期结果' })],
+    })
+    await oldSuccess
+
+    expect(records.value.map((r) => r.id)).toEqual(['3'])
     expect(loading.value).toBe(false)
   })
 })

@@ -155,6 +155,7 @@ onMounted(() => {
           <el-form-item label="竞赛名称" required
             ><el-input
               v-model="page.form.competitionName"
+              v-suggest="'competition'"
               placeholder="例：2025 年全国大学生数学建模竞赛"
           /></el-form-item>
           <el-form-item label="竞赛类型" required>

@@ -145,7 +145,10 @@ onMounted(() => {
       >
         <el-form :model="page.form" label-width="120px">
           <el-form-item label="奖项名称" required
-            ><el-input v-model="page.form.awardName" placeholder="例：2024-2025 学年国家奖学金"
+            ><el-input
+              v-model="page.form.awardName"
+              v-suggest="'award'"
+              placeholder="例：2024-2025 学年国家奖学金"
           /></el-form-item>
           <el-form-item label="奖学金级别" required>
             <el-select

@@ -144,7 +144,10 @@ onMounted(() => {
       >
         <el-form :model="page.form" label-width="120px">
           <el-form-item label="公司名称" required
-            ><el-input v-model="page.form.companyName" placeholder="例：杭州青禾智能科技有限公司"
+            ><el-input
+              v-model="page.form.companyName"
+              v-suggest="'company'"
+              placeholder="例：杭州青禾智能科技有限公司"
           /></el-form-item>
           <el-form-item label="行业类型" required>
             <el-select

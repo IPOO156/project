@@ -79,50 +79,54 @@ describe('toEvidenceFileIds', () => {
       ]),
     ).toEqual([11, 12, 13, 14])
   })
+
+  it('兼容上传 response 及编辑回显中的嵌套 data 文件 id', () => {
+    expect(
+      payload.toEvidenceFileIds([
+        { response: { fileId: 21 } },
+        { response: { data: { fileId: 22 } } },
+        { response: { data: { id: 23 } } },
+        { fileId: null, response: { fileId: 24 } },
+      ]),
+    ).toEqual([21, 22, 23, 24])
+  })
 })
 
-describe('toAchievementEvidence', () => {
-  it('非数组返回空数组', () => {
-    expect(payload.toAchievementEvidence('x')).toEqual([])
+describe('inspectProofMaterials', () => {
+  it('空数组交给必填校验，不视为非法附件', () => {
+    expect(payload.inspectProofMaterials([])).toBeNull()
+    expect(payload.inspectProofMaterials(undefined)).toBeNull()
   })
 
-  it('缺少成果 id 或版本号非法的项被跳过', () => {
-    expect(
-      payload.toAchievementEvidence([
-        { achievementVersion: 2, achievementFileId: 'f1' },
-        { achievementId: 'a1', achievementVersion: 0, achievementFileId: 'f1' },
-        { achievementId: 'a2', achievementFileId: 'f1' },
-        { achievementId: 123, achievementVersion: 1 },
-        null,
-        'x',
-      ]),
-    ).toEqual([])
-  })
-
-  it('没有附件 id 时 fileIds 为空，字符串才算有效附件', () => {
-    expect(payload.toAchievementEvidence([{ achievementId: 'a1', achievementVersion: 1 }])).toEqual(
-      [{ achievementId: 'a1', version: 1, fileIds: [] }],
+  it('上传中、上传失败和缺少有效数字 id 分别给出原因', () => {
+    expect(payload.inspectProofMaterials([{ status: 'uploading' }])).toBe('uploading')
+    expect(payload.inspectProofMaterials([{ status: 'fail' }])).toBe('failed')
+    expect(payload.inspectProofMaterials([{ status: 'success', name: '未上传完.pdf' }])).toBe(
+      'missing-file-id',
     )
-    expect(
-      payload.toAchievementEvidence([
-        { achievementId: 'a1', achievementVersion: 1, achievementFileId: 9 },
-      ]),
-    ).toEqual([{ achievementId: 'a1', version: 1, fileIds: [] }])
+    expect(payload.inspectProofMaterials([{ fileId: '15' }])).toBe('missing-file-id')
   })
 
-  it('同一成果的多份附件合并去重，不同成果各自成组', () => {
-    expect(
-      payload.toAchievementEvidence([
-        { achievementId: 'a1', achievementVersion: 3, achievementFileId: 'f1' },
-        { achievementId: 'a2', achievementVersion: 1, achievementFileId: 'f2' },
-        { achievementId: 'a1', achievementVersion: 3, achievementFileId: 'f1' },
-        { achievementId: 'a1', achievementVersion: 3, achievementFileId: 'f3' },
-        { achievementId: 'a1', achievementVersion: 3 },
-      ]),
-    ).toEqual([
-      { achievementId: 'a1', version: 3, fileIds: ['f1', 'f3'] },
-      { achievementId: 'a2', version: 1, fileIds: ['f2'] },
-    ])
+  it('成果墙附件也必须带真实数字 fileId，不接受旧版本引用代替', () => {
+    const achieved = [{ achievementId: 'a1', achievementFileId: '501', fileId: 501 }]
+    expect(payload.inspectProofMaterials(achieved)).toBeNull()
+    expect(payload.inspectProofMaterials([{ achievementId: 'a1', achievementFileId: '501' }])).toBe(
+      'missing-file-id',
+    )
+  })
+
+  it('任一文件无效都会阻止提交，合法 fileId/id/response 回显可通过', () => {
+    const valid = [
+      11,
+      { fileId: 12 },
+      { id: 13 },
+      { response: { fileId: 14 } },
+      { response: { data: { fileId: 15 } } },
+    ]
+    expect(payload.inspectProofMaterials(valid)).toBeNull()
+    expect(payload.inspectProofMaterials([...valid, { uid: 99, status: 'success' }])).toBe(
+      'missing-file-id',
+    )
   })
 })
 
@@ -239,20 +243,16 @@ describe('buildContractPayload', () => {
     expect(result.startDate).toBe('2025-07-01')
   })
 
-  it('成果墙引用只在存在合法项时写入 achievementEvidence', async () => {
-    const withEvidence = await payload.buildContractPayload('competition', {
+  it('成果墙附件只通过 evidenceFileIds 提交，不发送 achievementEvidence', async () => {
+    const result = await payload.buildContractPayload('competition', {
       competitionName: 'x',
-      proofMaterials: [{ achievementId: 'a1', achievementVersion: 2, achievementFileId: 'f1' }],
+      proofMaterials: [
+        { achievementId: 'a1', achievementFileId: '501', fileId: 501 },
+        { fileId: 502 },
+      ],
     })
-    expect(withEvidence.achievementEvidence).toEqual([
-      { achievementId: 'a1', version: 2, fileIds: ['f1'] },
-    ])
-
-    const withoutEvidence = await payload.buildContractPayload('competition', {
-      competitionName: 'x',
-      proofMaterials: [1],
-    })
-    expect(withoutEvidence.achievementEvidence).toBeUndefined()
+    expect(result.evidenceFileIds).toEqual([501, 502])
+    expect(result).not.toHaveProperty('achievementEvidence')
   })
 
   it('通用字段只有非空才附加，acquisitionDate 作为 obtainedTime 兜底', async () => {

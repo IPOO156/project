@@ -46,6 +46,9 @@ function userInfo(overrides: Partial<UserInfo> = {}): UserInfo {
 beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
+  // 既有资料/头像用例默认模拟「记住我」，因此缓存仍写 localStorage；
+  // 未记住我的新行为由下方专门用例验证。
+  localStorage.setItem('remember_me', '1')
   setActivePinia(createPinia())
   mocks.logoutApi.mockReset().mockResolvedValue(undefined)
   mocks.changePassword.mockReset().mockResolvedValue(undefined)
@@ -87,6 +90,49 @@ describe('useUserStore 登录态', () => {
     expect(store.studentId).toBe('S1')
     expect(store.isTeacher).toBe(false)
     expect(JSON.parse(localStorage.getItem('user_info_cache') as string).realName).toBe('张三')
+  })
+
+  it('未记住我时身份与头像仅写 sessionStorage，并清除旧 localStorage 残留', () => {
+    localStorage.removeItem('remember_me')
+    localStorage.setItem('user_info_cache', JSON.stringify({ realName: '旧账号' }))
+    localStorage.setItem('user_avatar_cache', 'https://old.example/avatar.png')
+    const store = useUserStore()
+    store.setToken('tk-session')
+    store.setUserInfo(userInfo({ realName: '会话用户' }))
+
+    expect(sessionStorage.getItem('user_info_cache')).toContain('会话用户')
+    expect(sessionStorage.getItem('user_avatar_cache')).not.toBeNull()
+    expect(localStorage.getItem('user_info_cache')).toBeNull()
+    expect(localStorage.getItem('user_avatar_cache')).toBeNull()
+  })
+
+  it('读取时兼容迁移 sessionStorage 优先与旧 localStorage 身份缓存', () => {
+    localStorage.setItem('user_info_cache', JSON.stringify(userInfo({ realName: '旧缓存' })))
+    const migrated = useUserStore()
+    expect(migrated.userInfo?.realName).toBe('旧缓存')
+
+    sessionStorage.setItem(
+      'user_info_cache',
+      JSON.stringify(userInfo({ realName: '当前会话缓存' })),
+    )
+    setActivePinia(createPinia())
+    const current = useUserStore()
+    expect(current.userInfo?.realName).toBe('当前会话缓存')
+  })
+
+  it('新账号登录写入前清除上一账号的教师、身份与头像残留', () => {
+    const store = useUserStore()
+    store.setUserInfo(userInfo({ id: 'old' }))
+
+    store.prepareForNewLogin()
+
+    expect(sessionStorage.getItem('user_info_cache')).toBeNull()
+    expect(localStorage.getItem('user_info_cache')).toBeNull()
+    expect(sessionStorage.getItem('teacher_me')).toBeNull()
+    expect(localStorage.getItem('teacher_me')).toBeNull()
+    expect(sessionStorage.getItem('user_avatar_cache')).toBeNull()
+    expect(localStorage.getItem('user_avatar_cache')).toBeNull()
+    expect(mocks.teacherClear).toHaveBeenCalled()
   })
 
   it('后端未返回头像时回落到本地缓存', () => {
@@ -209,7 +255,7 @@ describe('useUserStore 资料与密码', () => {
 
   it('refreshAvatar 发现后端头像已换（objectKey 不同）时清掉本机图片', async () => {
     const store = useUserStore()
-    store.setToken('tk-avatar')
+    store.setToken('tk-avatar', true)
     store.setUserInfo(userInfo())
     mocks.uploadAvatar.mockResolvedValueOnce({
       avatarUrl: 'https://oss.example.com/avatar/old.jpg',
@@ -228,7 +274,7 @@ describe('useUserStore 资料与密码', () => {
 
   it('refreshAvatar 仍是同一张图时保留本机图片', async () => {
     const store = useUserStore()
-    store.setToken('tk-avatar')
+    store.setToken('tk-avatar', true)
     store.setUserInfo(userInfo())
     mocks.uploadAvatar.mockResolvedValueOnce({
       avatarUrl: 'https://oss.example.com/avatar/new.jpg?x-oss-expires=old',
@@ -271,7 +317,7 @@ describe('useUserStore 资料与密码', () => {
 
   it('refreshAvatar 用 /auth/me 的现签地址覆盖本地缓存', async () => {
     const store = useUserStore()
-    store.setToken('tk-avatar')
+    store.setToken('tk-avatar', true)
     store.setUserInfo(userInfo({ avatar: 'https://oss.example.com/expired.jpg' }))
     mocks.getCurrentUser.mockResolvedValueOnce({ avatar: 'https://oss.example.com/fresh.jpg' })
 
@@ -286,7 +332,7 @@ describe('useUserStore 资料与密码', () => {
 
   it('refreshAvatar 接口失败时保留本地缓存，不打断启动', async () => {
     const store = useUserStore()
-    store.setToken('tk-avatar')
+    store.setToken('tk-avatar', true)
     store.setUserInfo(userInfo({ avatar: 'https://oss.example.com/cached.jpg' }))
     localStorage.setItem('user_avatar_cache', 'https://oss.example.com/cached.jpg')
     mocks.getCurrentUser.mockRejectedValueOnce(new Error('OSS 未启用'))
@@ -299,7 +345,7 @@ describe('useUserStore 资料与密码', () => {
 
   it('refreshAvatar 后端已无头像时清空本地缓存', async () => {
     const store = useUserStore()
-    store.setToken('tk-avatar')
+    store.setToken('tk-avatar', true)
     store.setUserInfo(userInfo({ avatar: 'https://oss.example.com/removed.jpg' }))
 
     await store.refreshAvatar()
@@ -334,8 +380,11 @@ describe('useUserStore 登出', () => {
     expect(store.token).toBe('')
     expect(store.userInfo).toBeNull()
     expect(sessionStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('user_info_cache')).toBeNull()
     expect(localStorage.getItem('user_info_cache')).toBeNull()
+    expect(sessionStorage.getItem('user_avatar_cache')).toBeNull()
     expect(localStorage.getItem('user_avatar_cache')).toBeNull()
+    expect(sessionStorage.getItem('user_avatar_local_cache')).toBeNull()
     expect(localStorage.getItem('user_avatar_local_cache')).toBeNull()
     expect(localStorage.getItem('form_draft_x::u2')).toBeNull()
     expect(localStorage.getItem('submission:withdrawnIds::u2')).toBeNull()

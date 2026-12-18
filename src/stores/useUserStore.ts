@@ -7,12 +7,12 @@ import { uploadAvatar as apiUpload } from '@/shared/api/common'
 import { updateProfileContact } from '@/shared/api/student'
 import { logout as apiLogout } from '@/shared/api/user'
 import { useTeacherMe } from '@/shared/composables/useTeacherMe'
+import { USER_INFO_CACHE_KEY, USER_SCOPED_PREFIXES } from '@/shared/constants/storageKeys'
 import {
-  USER_AVATAR_CACHE_KEY,
-  USER_AVATAR_LOCAL_CACHE_KEY,
-  USER_INFO_CACHE_KEY,
-  USER_SCOPED_PREFIXES,
-} from '@/shared/constants/storageKeys'
+  clearIdentityCaches,
+  readAccountCache,
+  writeAccountCache,
+} from '@/shared/utils/accountCache'
 import { clearMustChangePassword } from '@/shared/utils/forcePasswordChange'
 import { clearCurrentUserScopedStorage } from '@/shared/utils/storageScope'
 import { clearAuth, getToken, setToken as persistToken } from '@/shared/utils/token'
@@ -55,13 +55,23 @@ export const useUserStore = defineStore('user', () => {
   function setLoginType(type: 'student' | 'teacher') {
     if (userInfo.value) {
       userInfo.value.loginType = type
-      localStorage.setItem(USER_INFO_CACHE_KEY, JSON.stringify(userInfo.value))
+      writeAccountCache(USER_INFO_CACHE_KEY, JSON.stringify(userInfo.value))
     }
+  }
+
+  /** 新账号登录前只清理上一账号的身份/教师/头像及内存态，不删除旧账号草稿。 */
+  function prepareForNewLogin() {
+    clearIdentityCaches()
+    userInfo.value = null
+    cachedAvatar.value = undefined
+    localAvatarCache.value = null
+    useTeacherMe().clear()
   }
 
   // actions
   /** 写入令牌；remember=true 持久化到 localStorage，否则仅存 sessionStorage（关闭浏览器失效） */
-  function setToken(val: string, remember = false) {
+  function setToken(val: string, remember = false, isNewLogin = false) {
+    if (isNewLogin) prepareForNewLogin()
     token.value = val
     persistToken(val, remember)
   }
@@ -72,12 +82,8 @@ export const useUserStore = defineStore('user', () => {
     if (!info.avatar && cachedAvatar.value) {
       userInfo.value = { ...info, avatar: cachedAvatar.value }
     }
-    // 持久化到 localStorage，避免刷新后基本资料丢失
-    try {
-      localStorage.setItem(USER_INFO_CACHE_KEY, JSON.stringify(userInfo.value))
-    } catch {
-      // 隐私模式或存储已满时静默失败
-    }
+    // 按「记住我」持久化：会话级身份不长期留在 localStorage。
+    writeAccountCache(USER_INFO_CACHE_KEY, JSON.stringify(userInfo.value))
   }
 
   /**
@@ -181,9 +187,8 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function loadUserInfoCache(): UserInfo | null {
-    if (typeof window === 'undefined') return null
     try {
-      const raw = localStorage.getItem(USER_INFO_CACHE_KEY)
+      const raw = readAccountCache(USER_INFO_CACHE_KEY)
       return raw ? (JSON.parse(raw) as UserInfo) : null
     } catch {
       return null
@@ -207,15 +212,11 @@ export const useUserStore = defineStore('user', () => {
     cachedAvatar.value = undefined
     localAvatarCache.value = null
     clearAuth()
-    localStorage.removeItem(USER_AVATAR_CACHE_KEY)
-    localStorage.removeItem(USER_AVATAR_LOCAL_CACHE_KEY)
     // 清理当前用户的表单草稿与撤回标记（含 PII）。必须在删除 user_info_cache 之前，
     // 否则 storageScope 已退化为 anonymous，找不到 ::u<id> 键。
     clearCurrentUserScopedStorage(USER_SCOPED_PREFIXES)
-    // 登出必须清空身份缓存，否则换账号登录会读到上一个账号的 loginType / 权限码：
-    //   - user_info_cache：loginType 决定端级分流
-    //   - teacher_me：/auth/me 的 permissions 决定菜单与页面可访问性
-    localStorage.removeItem(USER_INFO_CACHE_KEY)
+    // 登出必须清空两处身份/头像缓存，否则换账号登录会读到上一个账号的 loginType / 权限码。
+    clearIdentityCaches()
     // 强制改密标记属账号级状态：不清理会让下一位登录的账号被误送改密页
     clearMustChangePassword()
     // 教师身份为模块级 ref，需显式清空（clearUserScopedStorage 只清 localStorage）
@@ -235,6 +236,7 @@ export const useUserStore = defineStore('user', () => {
     isTeacher,
     setLoginType,
     setToken,
+    prepareForNewLogin,
     setUserInfo,
     updateAvatar,
     refreshAvatar,
