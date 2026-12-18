@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  TEACHER_ME_KEY,
+  USER_AVATAR_CACHE_KEY,
+  USER_INFO_CACHE_KEY,
+} from '@/shared/constants/storageKeys'
+import {
   clearAuth,
   getRefreshToken,
   getToken,
@@ -109,5 +114,30 @@ describe('initAuthState 启动清理', () => {
     localStorage.setItem(REMEMBER_KEY, '1')
     initAuthState()
     expect(localStorage.getItem(TOKEN_KEY)).toBe('kept')
+  })
+
+  it('无有效会话时清理两处身份、教师与头像缓存', () => {
+    const keys = [USER_INFO_CACHE_KEY, TEACHER_ME_KEY, USER_AVATAR_CACHE_KEY]
+    keys.forEach((key) => {
+      localStorage.setItem(key, `local-${key}`)
+      sessionStorage.setItem(key, `session-${key}`)
+    })
+
+    initAuthState()
+
+    keys.forEach((key) => {
+      expect(localStorage.getItem(key)).toBeNull()
+      expect(sessionStorage.getItem(key)).toBeNull()
+    })
+  })
+
+  it('会话 token 仍有效时保留当前会话身份缓存', () => {
+    sessionStorage.setItem(TOKEN_KEY, 'valid-session')
+    sessionStorage.setItem(USER_INFO_CACHE_KEY, 'current-user')
+    localStorage.setItem(USER_INFO_CACHE_KEY, 'legacy-user')
+
+    initAuthState()
+
+    expect(sessionStorage.getItem(USER_INFO_CACHE_KEY)).toBe('current-user')
   })
 })

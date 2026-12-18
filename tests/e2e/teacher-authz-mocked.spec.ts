@@ -62,10 +62,12 @@ async function presetTeacherState(page: Page, me: TeacherMeOptions): Promise<voi
 
 /** 覆盖 /auth/me 缓存，用于同一用例内切换权限码 */
 async function overrideMe(page: Page, me: TeacherMeOptions): Promise<void> {
-  await page.evaluate(
-    (user) => localStorage.setItem('teacher_me', JSON.stringify(user)),
-    buildMe(me),
-  )
+  await page.evaluate((user) => {
+    const raw = JSON.stringify(user)
+    // 未记住我时身份缓存位于 sessionStorage；两处同步，避免重载读到旧权限。
+    sessionStorage.setItem('teacher_me', raw)
+    localStorage.setItem('teacher_me', raw)
+  }, buildMe(me))
 }
 
 const EMPTY_LIST = {
@@ -90,14 +92,18 @@ async function mockTeacherApi(page: Page, me: TeacherMeOptions): Promise<void> {
 
 /** 以指定权限进入教师端（首次加载前预置登录态与接口 mock） */
 async function enterAs(page: Page, me: TeacherMeOptions, path: string): Promise<void> {
+  // 外部字体样式与权限断言无关，第三方网络不可达时不能阻塞 goto 的 load 事件。
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort())
+  await page.route('https://fonts.gstatic.com/**', (route) => route.abort())
   await mockTeacherApi(page, me)
   await presetTeacherState(page, me)
-  await page.goto(path)
+  await page.goto(path, { waitUntil: 'commit', timeout: 90000 })
 }
 
 test.describe('教师端权限码驱动入口（mock）', () => {
-  // 首次访问时 Vite 需现场编译页面，默认 10s 动作超时在冷启动时会误判失败
-  test.use({ actionTimeout: 20000 })
+  // 首次访问时 Vite 需现场编译大型聚合页，Windows 冷启动可能超过默认 30s。
+  test.use({ actionTimeout: 30000, navigationTimeout: 90000 })
+  test.setTimeout(120000)
 
   test('系统设置按 Tab 权限收窄：仅字典权限只显示「数据字典」', async ({ page }) => {
     await enterAs(page, { permissions: ['dictionary:manage'] }, '/teacher/system-settings')

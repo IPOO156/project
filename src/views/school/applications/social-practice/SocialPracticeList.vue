@@ -114,6 +114,7 @@ onMounted(() => {
     :show-records="true"
     :records="page.records"
     :submitting="page.submitting"
+    :saving="page.draftSaving"
     :is-editing="page.isEditing"
     :status="page.currentStatus"
     :rejection-reason="page.rejectionReason"
@@ -141,13 +142,17 @@ onMounted(() => {
           <el-form-item label="活动名称" required
             ><el-input
               v-model="page.form.activityName"
+              v-suggest="'activity'"
               placeholder="例：2025 年暑期「三下乡」社会实践"
           /></el-form-item>
           <el-form-item label="活动地点" required>
             <AddressPicker v-model="page.form.location" />
           </el-form-item>
           <el-form-item label="组织单位" required
-            ><el-input v-model="page.form.organization" placeholder="例：校团委青年志愿者协会"
+            ><el-input
+              v-model="page.form.organization"
+              v-suggest="'organization_unit'"
+              placeholder="例：校团委青年志愿者协会"
           /></el-form-item>
           <el-form-item label="开始时间" required
             ><el-date-picker v-model="page.form.startDate" type="date" placeholder="例：2025-07-05"

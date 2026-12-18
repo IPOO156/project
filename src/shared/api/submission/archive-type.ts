@@ -29,3 +29,20 @@ export const ARCHIVE_TYPE_TO_KEY: Record<string, ApplicationType> = {}
 for (const [key, aliases] of Object.entries(ARCHIVE_TYPE_ALIASES)) {
   for (const alias of aliases) ARCHIVE_TYPE_TO_KEY[alias] = key as ApplicationType
 }
+
+/**
+ * AI 选型推荐返回 ArchiveTypeEnum；以下为申报中心 10 个分类的反向映射。
+ * organization / scholarship / internship 的枚举编码与前端 key 相同。
+ */
+export const APPLICATION_KEY_BY_ARCHIVE_TYPE: Record<string, string> = {
+  academic_competition: 'competition',
+  scholarship: 'scholarship',
+  innovation_entrepreneurship: 'innovation',
+  academic_research: 'research',
+  honor_certificate: 'certificate',
+  internship: 'internship',
+  organization: 'organization',
+  training_project: 'training',
+  social_practice: 'social-practice',
+  book_review: 'book-report',
+}

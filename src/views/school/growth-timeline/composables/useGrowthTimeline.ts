@@ -71,7 +71,7 @@ function normalizeSummary(raw: unknown): GrowthSummary | null {
 }
 
 /** 将后端成长时间轴事件映射为前端 GrowthExperience 结构（eventName→title、content→description、eventAt→date、sourceId→recordId） */
-function mapBackendEvent(e: Record<string, unknown>): GrowthExperience {
+export function mapBackendEvent(e: Record<string, unknown>): GrowthExperience {
   const eventType = typeof e.eventType === 'number' ? e.eventType : undefined
   return {
     id: `backend-${asText(e.id)}`,
@@ -88,6 +88,9 @@ function mapBackendEvent(e: Record<string, unknown>): GrowthExperience {
     skills: mapAbilities(e.abilityData),
     recordId: e.sourceId != null ? String(e.sourceId) : undefined,
     statusLabel: asText(e.statusLabel) || undefined,
+    sourceStatus: typeof e.sourceStatus === 'number' ? e.sourceStatus : undefined,
+    sourceStatusLabel: asText(e.sourceStatusLabel) || undefined,
+    sourceInvalid: e.sourceInvalid === true,
   }
 }
 

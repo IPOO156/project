@@ -104,6 +104,7 @@ onMounted(() => {
     :show-records="true"
     :records="page.records"
     :submitting="page.submitting"
+    :saving="page.draftSaving"
     :is-editing="page.isEditing"
     :status="page.currentStatus"
     :rejection-reason="page.rejectionReason"
@@ -129,7 +130,10 @@ onMounted(() => {
       >
         <el-form :model="page.form" label-width="120px">
           <el-form-item label="项目名称" required
-            ><el-input v-model="page.form.projectName" placeholder="例：企业级 Java 开发实训"
+            ><el-input
+              v-model="page.form.projectName"
+              v-suggest="'project'"
+              placeholder="例：企业级 Java 开发实训"
           /></el-form-item>
           <el-form-item label="项目内容" required
             ><el-input

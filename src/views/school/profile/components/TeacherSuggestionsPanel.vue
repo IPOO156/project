@@ -3,19 +3,23 @@ import type { TeacherSuggestionItem } from '@/shared/api/student'
 import { MessageSquare } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
 import { getMyImprovementSuggestions } from '@/shared/api/student'
+import { isApiEndpointMissing } from '@/shared/utils/apiError'
 import { formatDateTime } from '@/shared/utils/time'
 
 const items = ref<TeacherSuggestionItem[]>([])
 const loading = ref(false)
 const failed = ref(false)
+const unavailable = ref(false)
 
 async function load() {
   loading.value = true
   failed.value = false
+  unavailable.value = false
   try {
     items.value = (await getMyImprovementSuggestions()) ?? []
-  } catch {
+  } catch (error) {
     failed.value = true
+    unavailable.value = isApiEndpointMissing(error)
     items.value = []
   } finally {
     loading.value = false
@@ -36,9 +40,15 @@ onMounted(() => void load())
 
     <el-skeleton v-if="loading" :rows="3" animated />
 
+    <el-empty
+      v-else-if="unavailable"
+      description="教师建议功能暂未开放，当前无法获取数据"
+      :image-size="72"
+    />
+    <el-empty v-else-if="failed" description="教师建议加载失败，请稍后重试" :image-size="72" />
     <el-empty v-else-if="!items.length" description="暂无教师建议" :image-size="72" />
 
-    <div v-else class="teacher-suggestions">
+    <div v-else-if="items.length" class="teacher-suggestions">
       <article v-for="item in items" :key="item.id" class="teacher-suggestions__item">
         <div class="teacher-suggestions__meta">
           <el-tag size="small" effect="plain">{{ item.sourceLabel ?? '教师建议' }}</el-tag>

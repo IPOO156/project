@@ -23,7 +23,7 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const userStore = useUserStore()
-const { messages, loading, isStreaming, stopGeneration, sendMessage } = useAIChat()
+const { messages, loading, isStreaming, historyLoading, stopGeneration, sendMessage } = useAIChat()
 // 与管理端配置的常见问题同源（GET /ai/faqs）；为空或失败时整块隐藏
 const { questions: aiFaqs, load: loadAIFaqs } = useAIFaqs()
 // 与完整对话页共用同一设置项：「思考动画」关闭时不显示三点占位
@@ -52,13 +52,14 @@ function scrollToBottom() {
 
 function handleSend() {
   const text = inputValue.value.trim()
-  if (!text || loading.value) return
+  if (!text || loading.value || historyLoading.value) return
   sendMessage(text)
   inputValue.value = ''
   scrollToBottom()
 }
 
 function handleQuickQuestion(text: string) {
+  if (historyLoading.value) return
   sendMessage(text)
   scrollToBottom()
 }
@@ -177,7 +178,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onEscKey))
               type="button"
               class="ai-drawer__quick-btn"
               :title="q.question"
-              :disabled="loading"
+              :disabled="loading || historyLoading"
               @click="handleQuickQuestion(q.question)"
             >
               {{ q.question }}
@@ -188,8 +189,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onEscKey))
             <input
               v-model="inputValue"
               class="ai-drawer__input"
-              placeholder="输入你的问题..."
-              :disabled="loading"
+              :placeholder="historyLoading ? '正在加载历史对话…' : '输入你的问题...'"
+              :disabled="loading || historyLoading"
               @keydown="handleKeydown"
             />
             <button
@@ -207,7 +208,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onEscKey))
               type="button"
               class="ai-drawer__send"
               aria-label="发送"
-              :disabled="!inputValue.trim() || loading"
+              :disabled="!inputValue.trim() || loading || historyLoading"
               @click="handleSend"
             >
               <Send :size="16" />

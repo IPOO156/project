@@ -146,15 +146,24 @@ export interface SemesterImportRecord {
  * 直接复用 shared/types/teacher/statistics.ts 的 OrgOverviewStatistics。
  */
 
-/* ===================== 竞赛联想库导入 ===================== */
+/* ===================== 输入联想词库导入 ===================== */
 
-/** 竞赛名称联想库导入结果 */
-export interface CompetitionImportResult {
+export type SuggestionImportType = 'competition' | 'certificate'
+
+/** POST /admin/suggestions/import 响应（发证单位字段仅证书目录返回） */
+export interface SuggestionImportResult {
+  type: SuggestionImportType
   totalCount: number
   insertCount: number
   updateCount: number
+  issuingUnitCount: number | null
+  issuingUnitInsertCount: number | null
+  issuingUnitUpdateCount: number | null
   schoolId: number | null
 }
+
+/** @deprecated 使用 SuggestionImportResult，保留别名供既有类型引用。 */
+export type CompetitionImportResult = SuggestionImportResult
 
 /* ===================== 管理员个人联系信息 ===================== */
 

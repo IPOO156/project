@@ -99,6 +99,7 @@ onMounted(() => {
     :show-records="true"
     :records="page.records"
     :submitting="page.submitting"
+    :saving="page.draftSaving"
     :is-editing="page.isEditing"
     :status="page.currentStatus"
     :rejection-reason="page.rejectionReason"

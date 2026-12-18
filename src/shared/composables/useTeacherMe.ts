@@ -2,11 +2,15 @@ import type { CurrentUser } from '@/shared/types/teacher'
 import { ref } from 'vue'
 import { getCurrentUser } from '@/shared/api/teacher-api'
 import { TEACHER_ME_KEY } from '@/shared/constants/storageKeys'
+import {
+  readAccountCache,
+  removeAccountCache,
+  writeAccountCache,
+} from '@/shared/utils/accountCache'
 
 function readCache(): CurrentUser | null {
-  if (typeof window === 'undefined') return null
   try {
-    const raw = localStorage.getItem(TEACHER_ME_KEY)
+    const raw = readAccountCache(TEACHER_ME_KEY)
     return raw ? (JSON.parse(raw) as CurrentUser) : null
   } catch {
     return null
@@ -26,9 +30,7 @@ export function useTeacherMe() {
     try {
       const data = await getCurrentUser()
       me.value = data
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(TEACHER_ME_KEY, JSON.stringify(data))
-      }
+      writeAccountCache(TEACHER_ME_KEY, JSON.stringify(data))
       return data
     } catch {
       return null
@@ -37,7 +39,7 @@ export function useTeacherMe() {
 
   function clear() {
     me.value = null
-    if (typeof window !== 'undefined') localStorage.removeItem(TEACHER_ME_KEY)
+    removeAccountCache(TEACHER_ME_KEY)
   }
 
   return { me, refresh, clear }

@@ -18,7 +18,7 @@ import type {
   RichContent,
 } from '@/views/school/ai-chat/ai-chat.types'
 import { getToken } from '@/shared/utils/token'
-import request, { API_BASE_URL, forceLogout, tryRefreshToken } from './request'
+import request, { API_BASE_URL, forceLogout, STALE_REFRESH, tryRefreshToken } from './request'
 
 export interface ConversationSummary {
   id: string
@@ -186,6 +186,9 @@ export async function sendAIMessageStream(
   // fetch 不经过 axios 拦截器：401 时复用同一套刷新逻辑重试一次，失败则登出
   if (res.status === 401) {
     const newToken = await tryRefreshToken()
+    if (newToken === STALE_REFRESH) {
+      throw new AIStreamPreflightError('登录状态已变化，请重新登录', 401)
+    }
     if (!newToken) {
       forceLogout()
       throw new AIStreamPreflightError('登录已过期，请重新登录', 401)

@@ -276,11 +276,6 @@ watch(isLoading, async (loading) => {
       </div>
     </Transition>
 
-    <!-- 调试用：暴露给 E2E -->
-    <div v-if="false" aria-hidden="true" data-test="layout-user">
-      {{ userStore.userName }}
-    </div>
-
     <!-- AI 悬浮球：仅学生端展示（教师端不提供 AI 助手入口） -->
     <template v-if="!userStore.isTeacher">
       <AIFloatingBall :open="drawerVisible" @toggle="drawerVisible = !drawerVisible" />

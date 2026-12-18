@@ -5,6 +5,7 @@ import {
   USER_INFO_CACHE_KEY,
   USER_SCOPED_PREFIXES,
 } from '@/shared/constants/storageKeys'
+import { removeAccountCache } from './accountCache'
 import { clearCurrentUserScopedStorage } from './storageScope'
 
 /**
@@ -36,7 +37,7 @@ export function clearUserScopedStorage(): void {
     // 先删身份缓存会让作用域退化为 anonymous，当前用户的 `::u<id>` 键将漏删。
     clearCurrentUserScopedStorage(USER_SCOPED_PREFIXES)
     for (const key of USER_SCOPED_KEYS) {
-      localStorage.removeItem(key)
+      removeAccountCache(key)
     }
   } catch {
     // localStorage 不可用（隐私模式等）时静默降级

@@ -18,6 +18,7 @@ import {
   rejectAuditTask,
   transferAuditTask,
 } from '@/shared/api/teacher-api'
+import { isApiEndpointMissing } from '@/shared/utils/apiError'
 import { useTeacherTodoStore } from '@/stores/stores'
 import AuditDetailActions from './AuditDetailActions.vue'
 import AuditDetailMaterials from './AuditDetailMaterials.vue'
@@ -59,8 +60,10 @@ async function fetchDetail() {
   detail.value = null
   transferCandidates.value = []
   transferCandidatesLoaded.value = false
+  transferCandidatesUnavailable.value = false
   nextAuditorCandidates.value = []
   nextAuditorCandidatesLoaded.value = false
+  nextAuditorCandidatesUnavailable.value = false
   try {
     detail.value = await getAuditPendingDetail(props.taskId, props.query)
   } catch {
@@ -102,6 +105,7 @@ function previewFile(file: AuditEvidenceFile) {
 const transferCandidates = ref<AuditTransferCandidate[]>([])
 const transferCandidatesLoaded = ref(false)
 const transferCandidatesLoading = ref(false)
+const transferCandidatesUnavailable = ref(false)
 
 async function ensureTransferCandidates() {
   if (!detail.value || transferCandidatesLoaded.value || transferCandidatesLoading.value) return
@@ -109,8 +113,9 @@ async function ensureTransferCandidates() {
   try {
     transferCandidates.value = (await listAuditTransferCandidates(detail.value.taskId)) ?? []
     transferCandidatesLoaded.value = true
-  } catch {
+  } catch (error) {
     transferCandidates.value = []
+    transferCandidatesUnavailable.value = isApiEndpointMissing(error)
   } finally {
     transferCandidatesLoading.value = false
   }
@@ -119,6 +124,7 @@ async function ensureTransferCandidates() {
 const nextAuditorCandidates = ref<AuditTransferCandidate[]>([])
 const nextAuditorCandidatesLoaded = ref(false)
 const nextAuditorCandidatesLoading = ref(false)
+const nextAuditorCandidatesUnavailable = ref(false)
 
 async function ensureNextAuditorCandidates() {
   if (!detail.value || nextAuditorCandidatesLoaded.value || nextAuditorCandidatesLoading.value)
@@ -127,8 +133,9 @@ async function ensureNextAuditorCandidates() {
   try {
     nextAuditorCandidates.value = (await listAuditNextAuditorCandidates(detail.value.taskId)) ?? []
     nextAuditorCandidatesLoaded.value = true
-  } catch {
+  } catch (error) {
     nextAuditorCandidates.value = []
+    nextAuditorCandidatesUnavailable.value = isApiEndpointMissing(error)
   } finally {
     nextAuditorCandidatesLoading.value = false
   }
@@ -152,11 +159,11 @@ async function handleApprove() {
   approveSaving.value = true
   opLoading.value = true
   try {
-    await approveAuditTask(detail.value.taskId, {
+    const result = await approveAuditTask(detail.value.taskId, {
       comment: approveComment.value.trim() || undefined,
       nextAuditorId: nextAuditorId.value,
     })
-    ElMessage.success('已审核通过')
+    ElMessage.success(result.statusLabel || '已审核通过')
     void todoStore.refresh(true)
     approveVisible.value = false
     // 评分重算由后端在最后一步通过时异步触发（接口文档 4.3），前端不再重复调用：
@@ -185,7 +192,7 @@ function openTransfer() {
 }
 
 async function handleTransfer() {
-  if (!detail.value || transferSaving.value) return
+  if (!detail.value || transferSaving.value || transferCandidatesUnavailable.value) return
   if (!transferTargetId.value) {
     ElMessage.warning('请选择转交对象')
     return
@@ -394,7 +401,10 @@ function updateVisible(value: boolean) {
             :value="candidate.userId"
           />
         </el-select>
-        <p class="audit-detail__hint">
+        <p v-if="nextAuditorCandidatesUnavailable" class="audit-detail__hint is-warning">
+          下一审批人候选接口暂未开放；可留空由系统自动分配，不影响审核通过。
+        </p>
+        <p v-else class="audit-detail__hint">
           仅多级审批且当前步骤允许指定下一审批人时可指定；无可选候选人时由系统自动分配。
         </p>
       </el-form-item>
@@ -425,6 +435,9 @@ function updateVisible(value: boolean) {
             :value="candidate.userId"
           />
         </el-select>
+        <p v-if="transferCandidatesUnavailable" class="audit-detail__hint is-warning">
+          转交候选人接口暂未开放，当前无法选择接收人或确认转交。
+        </p>
       </el-form-item>
       <el-form-item label="转交说明">
         <el-input
@@ -439,7 +452,12 @@ function updateVisible(value: boolean) {
     </el-form>
     <template #footer>
       <el-button @click="transferVisible = false">取消</el-button>
-      <el-button type="primary" :loading="transferSaving" @click="handleTransfer">
+      <el-button
+        type="primary"
+        :loading="transferSaving"
+        :disabled="transferCandidatesUnavailable"
+        @click="handleTransfer"
+      >
         确认转交
       </el-button>
     </template>
@@ -453,6 +471,10 @@ function updateVisible(value: boolean) {
     font-size: 12px;
     line-height: 1.5;
     color: var(--el-text-color-secondary);
+
+    &.is-warning {
+      color: var(--el-color-warning);
+    }
   }
 
   &__wrap {

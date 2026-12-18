@@ -21,13 +21,12 @@ import { toDayRangeBounds } from '@/shared/utils/time'
 import ExportLogTable from './ExportLogTable.vue'
 import LoginLogTable from './LoginLogTable.vue'
 import LogTable from './LogTable.vue'
-import ScopedLogView from './ScopedLogView.vue'
 
 const { canAccessAny } = useTeacherAuthz()
 // 可查看系统 / 登录 / 导出三个维度（/admin/logs/**）的判据是后端真实的 log:view
 // （AdminLogService 只校验该码），admin 角色直通。log:audit 不在此列。
-// 教师 / 辅导员查看自身 + 授权范围内学生日志的分支保留给 /teacher/logs（后端当前仍要求 admin）。
-const isScoped = computed(() => !canAccessAny(['log:view']))
+// /teacher/logs 现网同样要求 admin；无 log:view 时不得挂载会请求该接口的旧教师分支。
+const canViewAdminLogs = computed(() => canAccessAny(['log:view']))
 
 // ── 操作日志（系统日志）：筛选与分页 ──
 const filters = reactive({
@@ -107,6 +106,7 @@ const exportLoaded = ref(false)
 const isLoading = computed(() => loading.value || loginLoading.value || exportLoading.value)
 
 watch(activeTab, (tab) => {
+  if (!canViewAdminLogs.value) return
   if (tab === 'login' && !loginLoaded.value) {
     loginLoaded.value = true
     void loadLogin()
@@ -118,7 +118,7 @@ watch(activeTab, (tab) => {
 })
 
 onMounted(() => {
-  void load()
+  if (canViewAdminLogs.value) void load()
 })
 
 // ── 操作日志（系统日志）加载与事件 ──
@@ -264,6 +264,7 @@ function handleExportPageChange(p: number) {
 
 // ── 顶部刷新：刷新当前激活 tab ──
 function handleRefresh() {
+  if (!canViewAdminLogs.value) return
   if (activeTab.value === 'login') void loadLogin()
   else if (activeTab.value === 'export') void loadExport()
   else void load()
@@ -279,12 +280,16 @@ function handleRefresh() {
           查看操作、登录与导出日志。操作人、学号与 IP 按当前角色脱敏展示。
         </p>
       </div>
-      <div v-if="!isScoped" class="mc-page-head__actions">
+      <div v-if="canViewAdminLogs" class="mc-page-head__actions">
         <el-button :icon="RefreshCw" :loading="isLoading" @click="handleRefresh">刷新</el-button>
       </div>
     </div>
 
-    <ScopedLogView v-if="isScoped" />
+    <div v-if="!canViewAdminLogs" class="mc-card">
+      <div class="mc-card__body">
+        <EmptyState text="仅管理员可查看操作日志；如需查询，请联系管理员。" compact />
+      </div>
+    </div>
 
     <el-tabs v-else v-model="activeTab" class="log-view__tabs">
       <!-- 操作日志 -->

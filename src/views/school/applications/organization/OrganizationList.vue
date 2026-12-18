@@ -117,6 +117,7 @@ onMounted(() => {
     :show-records="true"
     :records="page.records"
     :submitting="page.submitting"
+    :saving="page.draftSaving"
     :is-editing="page.isEditing"
     :status="page.currentStatus"
     :rejection-reason="page.rejectionReason"
@@ -156,7 +157,10 @@ onMounted(() => {
             </el-select>
           </el-form-item>
           <el-form-item label="部门" required
-            ><el-input v-model="page.form.department" placeholder="例：计算机科学与技术学院学生会"
+            ><el-input
+              v-model="page.form.department"
+              v-suggest="'department'"
+              placeholder="例：计算机科学与技术学院学生会"
           /></el-form-item>
           <el-form-item label="职务" required
             ><el-input v-model="page.form.position" placeholder="例：宣传部部长"

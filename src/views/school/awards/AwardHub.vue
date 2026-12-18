@@ -118,7 +118,7 @@ const categoryItems = computed(() =>
           ? { text: `待审 ${stat.pending}`, tone: 'warning' as const }
           : stat.total > 0
             ? { text: `${stat.total} 条`, tone: 'count' as const }
-            : { text: '未报名', tone: 'muted' as const }
+            : { text: '暂无记录', tone: 'muted' as const }
     return { ...item, state }
   }),
 )
@@ -181,7 +181,10 @@ function switchModule(key: string) {
 
 <template>
   <div class="award-hub">
-    <PageHeader title="奖项中心" subtitle="选择奖项分类填写报名材料，提交后在下方跟踪审核进度" />
+    <PageHeader
+      title="奖项中心"
+      subtitle="查询存量奖项记录、审核状态与历史版本；新增成果请前往申报中心"
+    />
 
     <!-- 审核进度：与申报中心同一条分段进度条 -->
     <SubmissionProgressBar v-bind="progress" :note="progressNote" />
@@ -189,7 +192,7 @@ function switchModule(key: string) {
     <!-- 分类切换条：与申报中心共用 SubmissionCategoryBar，状态优先级与样式完全一致 -->
     <SubmissionCategoryBar
       title="奖项分类"
-      :meta="`${filledCount}/${modules.length} 之星有报名`"
+      :meta="`${filledCount}/${modules.length} 类有存量记录`"
       :items="categoryItems"
       :active-key="activeKey"
       :columns="3"

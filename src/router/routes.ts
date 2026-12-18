@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/shared/api/auth'
 import { useTeacherMe } from '@/shared/composables/useTeacherMe'
 import { isModuleAllowed, isRoleMatchedLoginTab } from '@/shared/config/teacherModuleRegistry'
 import { USER_INFO_CACHE_KEY } from '@/shared/constants/storageKeys'
+import { readAccountCache, writeAccountCache } from '@/shared/utils/accountCache'
 import { isMustChangePassword } from '@/shared/utils/forcePasswordChange'
 import { getToken } from '@/shared/utils/token'
 import { setupNavigationLoading } from './loadingIndicator'
@@ -238,7 +239,7 @@ type LoginType = 'student' | 'teacher'
  * 返回 null 不能直接视为学生或教师，否则守卫会错误放行/死循环。
  */
 function readCachedLoginType(): LoginType | null {
-  const raw = localStorage.getItem(USER_INFO_CACHE_KEY)
+  const raw = readAccountCache(USER_INFO_CACHE_KEY)
   if (!raw) return null
   try {
     const loginType = JSON.parse(raw).loginType
@@ -269,22 +270,18 @@ function resolveLoginType(): Promise<LoginType | null> {
             ? 'student'
             : null
         if (type) {
-          try {
-            localStorage.setItem(
-              USER_INFO_CACHE_KEY,
-              JSON.stringify({
-                id: String(me.userId),
-                username: me.userNo,
-                realName: me.name,
-                email: me.email ?? '',
-                phone: me.phone ?? '',
-                avatar: me.avatar ?? undefined,
-                loginType: type,
-              }),
-            )
-          } catch {
-            // 隐私模式写缓存失败：本次仍按解析结果分流，不阻断导航
-          }
+          writeAccountCache(
+            USER_INFO_CACHE_KEY,
+            JSON.stringify({
+              id: String(me.userId),
+              username: me.userNo,
+              realName: me.name,
+              email: me.email ?? '',
+              phone: me.phone ?? '',
+              avatar: me.avatar ?? undefined,
+              loginType: type,
+            }),
+          )
         }
         return type
       })

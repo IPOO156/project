@@ -132,6 +132,81 @@ describe('useFormDraft 保存草稿与后端联动', () => {
     app?.unmount()
   })
 
+  it('本地 setItem 失败时返回 failed，即使后端也失败也不伪装成已保存', async () => {
+    api.createDraft.mockRejectedValue(new Error('backend down'))
+    const form: Record<string, unknown> = { competitionName: '草稿杯' }
+    const draft = mountDraft(form)
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+
+    try {
+      const result = await draft.saveNowWithStatus()
+
+      expect(result).toEqual({ backendSaved: false, localStatus: 'failed' })
+      // 旧 API 仍保持 boolean，兼容既有调用方。
+      await expect(draft.saveNow()).resolves.toBe(false)
+    } finally {
+      setItem.mockRestore()
+      app?.unmount()
+    }
+  })
+
+  it('空表单返回 empty，不写 localStorage，也不请求建草稿', async () => {
+    const form: Record<string, unknown> = { competitionName: '' }
+    const draft = mountDraft(form)
+
+    const result = await draft.saveNowWithStatus()
+
+    expect(result).toEqual({ backendSaved: false, localStatus: 'empty' })
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+    expect(api.createDraft).not.toHaveBeenCalled()
+    app?.unmount()
+  })
+
+  it('只有后端记录 id、没有可见内容时同样视为空表单，不发 autosave', async () => {
+    const form: Record<string, unknown> = { competitionName: '', archiveId: 55 }
+    const draft = mountDraft(form)
+
+    const result = await draft.saveNowWithStatus()
+
+    expect(result).toEqual({ backendSaved: false, localStatus: 'empty' })
+    expect(api.autosaveApplication).not.toHaveBeenCalled()
+    expect(api.createDraft).not.toHaveBeenCalled()
+    app?.unmount()
+  })
+
+  it('flushForSubmit 等待在途及已排队保存完成，使随后提交能读到后端草稿 id', async () => {
+    let resolveCreate!: (id: number) => void
+    api.createDraft.mockReturnValue(
+      new Promise<number>((resolve) => {
+        resolveCreate = resolve
+      }),
+    )
+    api.autosaveApplication.mockResolvedValue(undefined)
+    const form: Record<string, unknown> = { competitionName: '草稿杯' }
+    const draft = mountDraft(form)
+
+    const first = draft.saveNow()
+    const queued = draft.saveNow()
+    let flushed = false
+    const flushing = draft.flushForSubmit().then(() => {
+      flushed = true
+    })
+    await Promise.resolve()
+    expect(flushed).toBe(false)
+
+    resolveCreate(41)
+    await flushing
+    await Promise.all([first, queued])
+
+    expect(flushed).toBe(true)
+    expect(form.archiveId).toBe(41)
+    expect(api.createDraft).toHaveBeenCalledTimes(1)
+    expect(api.autosaveApplication).toHaveBeenCalledTimes(1)
+    app?.unmount()
+  })
+
   it('并发保存只建一次草稿，在途请求结束后的最新内容合并为 autosave', async () => {
     let resolveCreate!: (id: number) => void
     api.createDraft.mockReturnValue(

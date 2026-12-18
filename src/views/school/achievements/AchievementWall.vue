@@ -1,32 +1,109 @@
 <script setup lang="ts">
-/**
- * 成果墙（开发中）
- *
- * 功能尚未上线：页面只展示占位状态，不发起任何成果接口请求，
- * 避免出现空列表、半成品筛选器或接口报错。
- * 路由（/achievements）与侧边栏入口保持不变，上线时直接恢复原页面实现。
- */
-import { Hammer } from 'lucide-vue-next'
+import type { AchievementDetail, AchievementListItem } from '@/shared/api/achievements'
+import { Plus, Search } from 'lucide-vue-next'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import AchievementLightbox from './components/AchievementLightbox.vue'
+import AchievementUploadDialog from './components/AchievementUploadDialog.vue'
+import WallFilter from './components/WallFilter.vue'
+import WallGrid from './components/WallGrid.vue'
+import { useAchievementWall } from './composables/useAchievementWall'
+
+const wall = useAchievementWall()
+const uploadVisible = ref(false)
+const editing = ref<AchievementDetail | null>(null)
+const keywordInput = ref('')
+let keywordTimer: ReturnType<typeof setTimeout> | null = null
+
+function openDetail(item: AchievementListItem) {
+  wall.openDetail(item.id)
+}
+
+function handleCreated() {
+  uploadVisible.value = false
+  editing.value = null
+  wall.refresh()
+  wall.setNotice('证书已保存到成果墙')
+}
+
+function openEdit() {
+  editing.value = wall.detail.value
+  uploadVisible.value = true
+}
+
+function closeUpload() {
+  uploadVisible.value = false
+  editing.value = null
+}
+
+function search() {
+  if (keywordTimer) clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => wall.setKeyword(keywordInput.value), 300)
+}
+
+onMounted(() => wall.refresh())
+onBeforeUnmount(() => {
+  if (keywordTimer) clearTimeout(keywordTimer)
+  wall.dispose()
+})
 </script>
 
 <template>
   <div class="achievement-wall">
     <header class="wall-head">
-      <div class="wall-head__top">
+      <div>
         <h1 class="wall-head__title">成果墙</h1>
-        <span class="wall-badge">开发中</span>
+        <p class="wall-head__desc">
+          集中归档手动上传的证书；申报时可从成果墙选择附件，证书原件不会被移走。
+        </p>
       </div>
+      <button type="button" class="wall-upload" @click="uploadVisible = true">
+        <Plus :size="15" />
+        上传证书
+      </button>
     </header>
 
-    <section class="wall-placeholder" aria-labelledby="wall-placeholder-title">
-      <div class="wall-placeholder__icon" aria-hidden="true">
-        <Hammer :size="20" :stroke-width="1.8" />
-      </div>
-      <h2 id="wall-placeholder-title" class="wall-placeholder__title">成果墙正在开发中</h2>
-      <p class="wall-placeholder__desc">
-        该功能尚未上线。上线后，你可以在这一页集中查看与归档荣誉、竞赛、科研、实践等成果材料。
-      </p>
-    </section>
+    <div class="wall-tools">
+      <WallFilter v-model="wall.category.value" :counts="wall.counts.value" />
+      <label class="wall-search">
+        <Search :size="14" aria-hidden="true" />
+        <input v-model="keywordInput" placeholder="搜索证书名称" @input="search" />
+      </label>
+    </div>
+
+    <p v-if="wall.notice.value" class="wall-notice" role="status">{{ wall.notice.value }}</p>
+
+    <WallGrid
+      :items="wall.items.value"
+      :loading="wall.loading.value"
+      :loading-more="wall.loadingMore.value"
+      :error="wall.error.value"
+      :error-mode="wall.errorMode.value"
+      :is-empty="wall.isEmpty.value"
+      :has-more="wall.hasMore.value"
+      :pagination="wall.pagination.value"
+      :per-page="8"
+      @open="openDetail"
+      @retry="wall.retry"
+      @retry-more="wall.loadMore"
+      @load-more="wall.loadMore"
+    />
+
+    <AchievementLightbox
+      :item="wall.items.value.find((entry) => entry.id === wall.detailId.value) ?? null"
+      :detail="wall.detail.value"
+      :loading="wall.detailLoading.value"
+      :error="wall.detailError.value"
+      @close="wall.closeDetail"
+      @retry="wall.retryDetail"
+      @edit="openEdit"
+    />
+
+    <AchievementUploadDialog
+      v-if="uploadVisible"
+      :editing="editing"
+      @close="closeUpload"
+      @saved="handleCreated"
+    />
   </div>
 </template>
 
@@ -35,20 +112,19 @@ import { Hammer } from 'lucide-vue-next'
 
 .achievement-wall {
   @include message-theme-vars;
-
   display: flex;
   flex-direction: column;
   gap: 16px;
   color: var(--mc-text);
 }
 
-.wall-head__top {
+.wall-head {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
 }
 
-/* 页头尺寸对齐动态中心（ActivityCenterHeader）：26 / 700 / margin 0 */
 .wall-head__title {
   margin: 0;
   font-size: 26px;
@@ -57,67 +133,77 @@ import { Hammer } from 'lucide-vue-next'
   color: var(--mc-text);
 }
 
-.wall-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border: 1px solid var(--mc-wood-light);
-  border-radius: $radius-sm;
-  color: var(--mc-wood);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  line-height: 1;
+.wall-head__desc {
+  margin: 5px 0 0;
+  color: var(--mc-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
-.wall-placeholder {
-  display: flex;
-  flex-direction: column;
+.wall-upload {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 360px;
-  padding: 48px 24px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  border: 1px solid var(--mc-wood);
+  border-radius: $radius-base;
+  background: var(--mc-wood);
+  color: var(--mc-card);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wall-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wall-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 220px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid var(--mc-border);
   border-radius: $radius-base;
   background: var(--mc-card);
-  text-align: center;
-}
-
-.wall-placeholder__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 2px;
-  border: 1px solid var(--mc-border);
-  border-radius: $radius-base;
-  background: var(--mc-primary-faint);
-  color: var(--mc-wood);
-}
-
-.wall-placeholder__title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--mc-text);
-}
-
-.wall-placeholder__desc {
-  max-width: 420px;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
   color: var(--mc-text-secondary);
+
+  input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--mc-text);
+    font: inherit;
+    font-size: 12px;
+  }
+}
+
+.wall-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--mc-border);
+  border-radius: $radius-sm;
+  color: var(--mc-text-secondary);
+  font-size: 12px;
 }
 
 @media (max-width: 640px) {
-  .wall-placeholder {
-    min-height: 280px;
-    padding: 36px 18px;
+  .wall-head {
+    flex-direction: column;
+  }
+
+  .wall-search {
+    width: 100%;
   }
 }
 </style>
