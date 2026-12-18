@@ -167,6 +167,55 @@
 }
 
 // =============================================================================
+// 输入联想浮层（v-suggest）：仿 Element Plus 下拉面板，日/夜主题统一走 --el-* 变量
+// =============================================================================
+.mc-suggest-panel {
+  position: fixed;
+  z-index: 4000;
+  max-height: 264px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-bg-color-overlay);
+  box-shadow: var(--el-box-shadow-light);
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.mc-suggest-panel__item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--el-text-color-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mc-suggest-panel__item:hover,
+.mc-suggest-panel__item.is-active {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.mc-suggest-panel__state {
+  padding: 7px 10px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+// =============================================================================
 // 通用工具类（替代常见内联样式）
 // =============================================================================
 

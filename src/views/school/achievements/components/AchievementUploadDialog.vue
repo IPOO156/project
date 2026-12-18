@@ -209,7 +209,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div class="au-body">
           <label class="au-field">
             <span class="au-label">证书名称 <em>*</em></span>
-            <input v-model="title" class="au-input" maxlength="200" placeholder="按证书全称填写" />
+            <input
+              v-model="title"
+              class="au-input"
+              autocomplete="off"
+              maxlength="200"
+              placeholder="按证书全称填写"
+            />
             <span v-if="errors.title" class="au-error">{{ errors.title }}</span>
           </label>
 
@@ -232,7 +238,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="au-row">
             <label class="au-field">
               <span class="au-label">颁发单位</span>
-              <input v-model="issuer" class="au-input" placeholder="如：校团委 / 省级教育部门" />
+              <input
+                v-model="issuer"
+                class="au-input"
+                autocomplete="off"
+                placeholder="如：校团委 / 省级教育部门"
+              />
             </label>
             <label class="au-field">
               <span class="au-label">获得日期</span>
@@ -252,7 +263,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="au-row">
             <label class="au-field">
               <span class="au-label">证书编号</span>
-              <input v-model="certificateNo" class="au-input" placeholder="选填" />
+              <input
+                v-model="certificateNo"
+                class="au-input"
+                autocomplete="off"
+                placeholder="选填"
+              />
             </label>
             <label class="au-field">
               <span class="au-label">获奖等级</span>

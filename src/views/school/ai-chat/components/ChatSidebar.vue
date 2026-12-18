@@ -121,6 +121,7 @@ function formatConvTime(conv: Conversation): string {
             v-if="editingId === conv.id"
             v-model="editTitle"
             class="cs__item-input"
+            autocomplete="off"
             :placeholder="displayTitle(conv)"
             @click.stop
             @keydown.enter="handleRenameConfirm(conv.id)"

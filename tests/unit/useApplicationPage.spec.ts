@@ -365,7 +365,9 @@ describe('useApplicationPage 草稿保存与正式提交', () => {
 
 describe('useApplicationPage 撤回后的操作能力', () => {
   it('按真实 status=4 保留已撤销状态，并清除编辑/撤回开关、保留删除', async () => {
-    vi.mocked(ElMessageBox.confirm).mockResolvedValue('confirm')
+    vi.mocked(ElMessageBox.confirm).mockResolvedValue(
+      'confirm' as unknown as Awaited<ReturnType<typeof ElMessageBox.confirm>>,
+    )
     mocks.withdrawActivity.mockResolvedValue({ status: 4, statusLabel: '已撤销' })
     mountPage()
     // 等待首屏空列表落地，避免初始化响应在插入测试行后覆盖整个 records。

@@ -66,7 +66,12 @@ onBeforeUnmount(() => {
       <WallFilter v-model="wall.category.value" :counts="wall.counts.value" />
       <label class="wall-search">
         <Search :size="14" aria-hidden="true" />
-        <input v-model="keywordInput" placeholder="搜索证书名称" @input="search" />
+        <input
+          v-model="keywordInput"
+          autocomplete="off"
+          placeholder="搜索证书名称"
+          @input="search"
+        />
       </label>
     </div>
 
