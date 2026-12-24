@@ -112,6 +112,15 @@ function submitTime(row: AuditPendingItem): string {
   return formatDateTime(row.submitTime)
 }
 
+/**
+ * 审批环节：多级流程中同一材料通过本级后会继续以「待审批」出现在列表，
+ * 状态列必须标出当前第几级、由谁审核，避免管理员误认为审核未生效。
+ */
+function stepLabel(row: AuditPendingItem): string {
+  if (!row.stepNo) return ''
+  return row.stepName ? `第 ${row.stepNo} 级 · ${row.stepName}` : `第 ${row.stepNo} 级`
+}
+
 // ── 审核弹窗 ──
 const detailVisible = ref(false)
 const activeTaskId = ref<number | null>(null)
@@ -279,11 +288,16 @@ onMounted(() => void loadList())
           <el-table-column label="提交时间" width="156" class-name="audit-time">
             <template #default="{ row }">{{ submitTime(row as AuditPendingItem) }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="88">
+          <el-table-column label="状态" width="128">
             <template #default="{ row }">
-              <el-tag :type="statusTagType((row as AuditPendingItem).status)" size="small">
-                {{ (row as AuditPendingItem).statusLabel }}
-              </el-tag>
+              <div class="audit-status">
+                <el-tag :type="statusTagType((row as AuditPendingItem).status)" size="small">
+                  {{ (row as AuditPendingItem).statusLabel }}
+                </el-tag>
+                <span v-if="stepLabel(row as AuditPendingItem)" class="audit-status__step">
+                  {{ stepLabel(row as AuditPendingItem) }}
+                </span>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="重复" width="72">
@@ -413,6 +427,21 @@ onMounted(() => void loadList())
   &__no {
     font-size: 13px;
     color: var(--el-text-color-secondary);
+  }
+}
+
+// 状态 + 审批环节两行展示，环节小字说明当前处于多级流程的第几级
+.audit-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.5;
+
+  &__step {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    white-space: nowrap;
   }
 }
 
