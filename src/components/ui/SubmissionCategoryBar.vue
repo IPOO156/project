@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { LayoutGrid } from 'lucide-vue-next'
+import { computed } from 'vue'
 
 /**
  * 申报 / 奖项中心通用的分类切换条。
@@ -16,6 +17,13 @@ export interface CategoryBarItem {
   label: string
   icon: Component
   state: { text: string; tone: 'danger' | 'warning' | 'count' | 'muted' }
+  /** 所属分组 key；配合 groups 使用，未传时按未分组平铺展示 */
+  group?: string
+}
+
+export interface CategoryGroup {
+  key: string
+  label: string
 }
 
 interface Props {
@@ -27,16 +35,52 @@ interface Props {
   activeKey: string
   /** 宽屏每行显示的分类数（申报 5 列、奖项 3 列）；窄屏自动降级为流式列数 */
   columns?: number
+  /** 分组配置：传入后按组分行展示，组内类型仍保留原有 key 与切换逻辑 */
+  groups?: readonly CategoryGroup[]
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   meta: '',
   columns: 5,
+  groups: undefined,
 })
 
 const emit = defineEmits<{
   (e: 'select', key: string): void
 }>()
+
+interface CategorySection {
+  key: string
+  label: string
+  items: CategoryBarItem[]
+}
+
+/** 有分组时按 groups 顺序归组，未命中分组的类型归入末尾；无分组时保持原有平铺结构 */
+const sections = computed<CategorySection[]>(() => {
+  if (!props.groups?.length) {
+    return [{ key: '__all__', label: '', items: props.items }]
+  }
+  const buckets = new Map<string, CategoryBarItem[]>(
+    props.groups.map((group) => [group.key, []] as const),
+  )
+  const ungrouped: CategoryBarItem[] = []
+  for (const item of props.items) {
+    const bucket = item.group ? buckets.get(item.group) : undefined
+    if (bucket) bucket.push(item)
+    else ungrouped.push(item)
+  }
+  const result = props.groups.map((group) => ({
+    key: group.key,
+    label: group.label,
+    items: buckets.get(group.key) ?? [],
+  }))
+  if (ungrouped.length) {
+    result.push({ key: '__ungrouped__', label: '其他', items: ungrouped })
+  }
+  return result.filter((section) => section.items.length > 0)
+})
+
+const isGrouped = computed(() => Boolean(props.groups?.length))
 </script>
 
 <template>
@@ -47,22 +91,29 @@ const emit = defineEmits<{
     </div>
 
     <!-- 列数随分类总量变化，用 CSS 变量传入；窄屏在样式里降级为流式列数 -->
-    <div class="hub-cats__list" :style="{ '--hub-cats-cols': columns }">
-      <button
-        v-for="item in items"
-        :key="item.key"
-        type="button"
-        class="hub-cats__item"
-        :class="{ 'is-active': item.key === activeKey }"
-        :aria-current="item.key === activeKey ? 'page' : undefined"
-        @click="emit('select', item.key)"
-      >
-        <span class="hub-cats__icon">
-          <component :is="item.icon" :size="16" />
-        </span>
-        <span class="hub-cats__label">{{ item.label }}</span>
-        <span class="hub-cats__state" :class="`is-${item.state.tone}`">{{ item.state.text }}</span>
-      </button>
+    <div class="hub-cats__sections" :class="{ 'is-grouped': isGrouped }">
+      <div v-for="section in sections" :key="section.key" class="hub-cats__section">
+        <span v-if="section.label" class="hub-cats__group-label">{{ section.label }}</span>
+        <div class="hub-cats__list" :style="isGrouped ? undefined : { '--hub-cats-cols': columns }">
+          <button
+            v-for="item in section.items"
+            :key="item.key"
+            type="button"
+            class="hub-cats__item"
+            :class="{ 'is-active': item.key === activeKey }"
+            :aria-current="item.key === activeKey ? 'page' : undefined"
+            @click="emit('select', item.key)"
+          >
+            <span class="hub-cats__icon">
+              <component :is="item.icon" :size="16" />
+            </span>
+            <span class="hub-cats__label">{{ item.label }}</span>
+            <span class="hub-cats__state" :class="`is-${item.state.tone}`">
+              {{ item.state.text }}
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   </section>
 </template>
@@ -110,6 +161,37 @@ const emit = defineEmits<{
   display: grid;
   grid-template-columns: repeat(var(--hub-cats-cols, 5), minmax(0, 1fr));
   gap: 8px 10px;
+}
+
+/* 分组模式：左侧组名 + 右侧组内类型，每组最多 4 项，四列对齐 */
+.hub-cats__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hub-cats__section {
+  min-width: 0;
+}
+
+.hub-cats__sections.is-grouped .hub-cats__section {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.hub-cats__group-label {
+  padding-top: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.hub-cats__sections.is-grouped .hub-cats__list {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 /* 图标块 + 名称 + 状态，激活时图标块反白 */
@@ -217,6 +299,19 @@ const emit = defineEmits<{
   .hub-cats__list {
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   }
+
+  .hub-cats__sections.is-grouped .hub-cats__section {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .hub-cats__group-label {
+    padding-top: 0;
+  }
+
+  .hub-cats__sections.is-grouped .hub-cats__list {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
 }
 
 /* 窄屏：状态文案保留（它回答「哪里还没填」），只收紧列距与内边距 */
@@ -225,7 +320,8 @@ const emit = defineEmits<{
     padding: 12px;
   }
 
-  .hub-cats__list {
+  .hub-cats__list,
+  .hub-cats__sections.is-grouped .hub-cats__list {
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   }
 

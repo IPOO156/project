@@ -25,6 +25,17 @@ import RecentActivitiesCard from './RecentActivitiesCard.vue'
  * 首页 KPI/快捷入口先渲染，图表 chunk 到达后再挂载，避免整页首屏等待图表库。
  */
 const ProfileRadarCard = defineAsyncComponent(() => import('./ProfileRadarCard.vue'))
+/** 年度成长总结邀请弹窗：登录后首次进入首页弹出，点击后才进入年度总结，按需异步加载 */
+const AnnualReportInvite = defineAsyncComponent(
+  () => import('@/views/school/annual-report/components/AnnualReportInvite.vue'),
+)
+const ANNUAL_AUTO_PENDING_KEY = 'annual-report-auto-pending'
+const annualInviteOpen = ref(false)
+
+function openAnnualReportFromInvite() {
+  annualInviteOpen.value = false
+  void router.push({ path: '/messages', query: { annual: '1', film: '1' } })
+}
 
 const router = useRouter()
 const activityStore = useActivityStore()
@@ -258,6 +269,16 @@ onMounted(() => {
   // 档案与申报数据：若已缓存则不重复拉取
   if (archiveStore.dimensions.length === 0) archiveStore.fetchArchive()
   if (submissionStore.records.length === 0) submissionStore.fetchRecords()
+
+  // 登录成功后的首次进入首页弹出年度总结邀请，消费后清除标记，刷新不重复打扰
+  try {
+    if (sessionStorage.getItem(ANNUAL_AUTO_PENDING_KEY) === '1') {
+      sessionStorage.removeItem(ANNUAL_AUTO_PENDING_KEY)
+      annualInviteOpen.value = true
+    }
+  } catch {
+    // 隐私模式禁用 sessionStorage 时不自动弹，用户仍可从消息中心入口打开
+  }
 })
 </script>
 
@@ -297,6 +318,8 @@ onMounted(() => {
         @view-all="onViewAllActivities"
       />
     </div>
+
+    <AnnualReportInvite v-model="annualInviteOpen" @confirm="openAnnualReportFromInvite" />
 
     <QuickEntrySettings v-model:visible="showSettings" />
     <ScoreIndicatorDialog

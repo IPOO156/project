@@ -41,16 +41,19 @@ export function submitFeedback(
 }
 
 /** 创建对话会话（POST /ai/conversations） */
-export function createAIConversation(payload?: {
-  title?: string
-  context?: Record<string, unknown>
-}): Promise<{
+export function createAIConversation(
+  payload?: {
+    title?: string
+    context?: Record<string, unknown>
+  },
+  config?: RequestConfig,
+): Promise<{
   conversationId: number
   title: string
   status: number
   createdAt: string
 }> {
-  return request.post('/ai/conversations', payload ?? {})
+  return request.post('/ai/conversations', payload ?? {}, config)
 }
 
 /** 获取对话会话列表（GET /ai/conversations） */
@@ -97,6 +100,7 @@ export function sendAIMessage(
   conversationId: number,
   content: string,
   attachmentIds?: number[],
+  config?: RequestConfig,
 ): Promise<{
   messageId: number
   role: 'assistant'
@@ -114,7 +118,7 @@ export function sendAIMessage(
   return request.post(
     `/ai/conversations/${conversationId}/messages`,
     { content, ...(attachmentIds?.length ? { attachmentIds } : {}) },
-    { timeout: 65_000 },
+    { timeout: 65_000, ...config },
   )
 }
 
@@ -379,10 +383,13 @@ export function getAISuggestions(params: {
 }
 
 /** 删除对话会话（DELETE /ai/conversations/{conversationId}） */
-export function deleteAIConversation(conversationId: number): Promise<void> {
+export function deleteAIConversation(
+  conversationId: number,
+  config?: RequestConfig,
+): Promise<void> {
   // 删除必须让失败冒泡：调用方只有拿到成功结果后才能移除本地会话，
   // 否则会出现「本地删了、服务端还在、刷新复活」的伪删除。
-  return request.delete(`/ai/conversations/${conversationId}`).then(() => undefined)
+  return request.delete(`/ai/conversations/${conversationId}`, config).then(() => undefined)
 }
 
 /**
