@@ -182,6 +182,13 @@
   display: none;
 }
 
+.au-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .au-picker {
   display: inline-flex;
   align-items: center;
@@ -196,6 +203,42 @@
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+
+/* 证书 OCR 识别入口（2.1.7）：与「添加附件」并排，弱化为描边按钮 */
+.au-ocr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--mc-wood-light);
+  border-radius: $radius-base;
+  background: var(--mc-bg);
+  color: var(--mc-wood);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  @include transition-ui;
+
+  &:hover:not(:disabled) {
+    border-color: var(--mc-wood);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &__spin {
+    animation: au-ocr-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes au-ocr-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .au-hint {
