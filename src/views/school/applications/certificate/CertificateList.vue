@@ -183,6 +183,7 @@ onMounted(() => {
             <ProofUpload
               v-model:file-list="page.form.proofMaterials"
               :status="page.currentStatus"
+              ocr
             />
           </el-form-item>
         </el-form>
