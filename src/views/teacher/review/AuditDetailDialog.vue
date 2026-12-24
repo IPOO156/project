@@ -163,7 +163,9 @@ async function handleApprove() {
       comment: approveComment.value.trim() || undefined,
       nextAuditorId: nextAuditorId.value,
     })
-    ElMessage.success(result.statusLabel || '已审核通过')
+    // 多级流程：本级通过后材料转入下一级审批，仍会以待审批出现在列表中，提示需说明清楚
+    const toNextStep = result?.statusLabel?.includes('下一级') ?? false
+    ElMessage.success(toNextStep ? '已通过本级审核，材料进入下一级审批' : '已审核通过')
     void todoStore.refresh(true)
     approveVisible.value = false
     // 评分重算由后端在最后一步通过时异步触发（接口文档 4.3），前端不再重复调用：

@@ -14,6 +14,7 @@ import {
   useSubmissionStore,
   useThemeStore,
 } from '@/stores/stores'
+import MaterialFillCards from './components/MaterialFillCards.vue'
 import QuickEntries from './components/QuickEntries.vue'
 import QuickEntrySettings from './components/QuickEntrySettings.vue'
 import StatsOverview from './components/StatsOverview.vue'
@@ -239,6 +240,11 @@ async function onEntryClick(entry: QuickEntry) {
   }
 }
 
+/** 材料卡片直达申报中心对应分类页签 */
+function onMaterialSelect(key: string) {
+  void router.push({ path: '/applications', query: { tab: key } })
+}
+
 function onStatCardClick(path: string) {
   void router.push(path)
 }
@@ -292,31 +298,45 @@ onMounted(() => {
       @card-click="onStatCardClick"
     />
 
-    <ProfileRadarCard
-      :dimensions="profileDimensions"
-      :compared-semester-map="comparedSemesterMap"
-      :has-previous-from-api="hasPreviousFromApi"
-      :indicator-meta="indicatorMeta"
-      @view-profile="onStatCardClick('/profile/info')"
-      @open-indicator="onOpenIndicator"
-    />
+    <div class="dashboard__body">
+      <!-- 主内容：材料填报 → 最近动态 → 画像，最近动态不再落到页面最底部 -->
+      <div class="dashboard__main">
+        <MaterialFillCards
+          :records="submissionStore.records"
+          :loading="submissionStore.loading"
+          @select="onMaterialSelect"
+          @open-hub="onStatCardClick('/applications')"
+        />
 
-    <div class="dashboard__bottom">
-      <QuickEntries
-        :entries="visibleEntries"
-        :total-count="allEntries.length"
-        @entry-click="onEntryClick"
-        @refresh="onQuickRefresh"
-        @toggle-hidden="onToggleHidden"
-        @update-order="onUpdateOrder"
-        @open-settings="showSettings = true"
-      />
+        <RecentActivitiesCard
+          :activities="recentActivities"
+          :loading="activityStore.loading"
+          @view-all="onViewAllActivities"
+        />
 
-      <RecentActivitiesCard
-        :activities="recentActivities"
-        :loading="activityStore.loading"
-        @view-all="onViewAllActivities"
-      />
+        <ProfileRadarCard
+          :dimensions="profileDimensions"
+          :compared-semester-map="comparedSemesterMap"
+          :has-previous-from-api="hasPreviousFromApi"
+          :indicator-meta="indicatorMeta"
+          @view-profile="onStatCardClick('/profile/info')"
+          @open-indicator="onOpenIndicator"
+        />
+      </div>
+
+      <!-- 右侧边栏：快捷入口，滚动时保持在视口内 -->
+      <aside class="dashboard__rail" aria-label="快捷入口">
+        <QuickEntries
+          variant="rail"
+          :entries="visibleEntries"
+          :total-count="allEntries.length"
+          @entry-click="onEntryClick"
+          @refresh="onQuickRefresh"
+          @toggle-hidden="onToggleHidden"
+          @update-order="onUpdateOrder"
+          @open-settings="showSettings = true"
+        />
+      </aside>
     </div>
 
     <AnnualReportInvite v-model="annualInviteOpen" @confirm="openAnnualReportFromInvite" />
@@ -346,24 +366,43 @@ onMounted(() => {
   min-height: calc(100dvh - #{$header-height} - #{$spacing-xl} * 2);
 }
 
-// 第二带（画像）与第三带按剩余高度等比例长大，内容按自身尺寸兜底
-.dashboard > .profile-card {
-  flex: 1 1 auto;
-}
-
-.dashboard__bottom {
-  flex: 1 1 auto;
+.dashboard__body {
   display: grid;
-  grid-template-columns: 1.35fr minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 12px;
-  align-items: stretch;
+  align-items: start;
   min-width: 0;
 }
 
-// 窄桌面下双栏会压缩快捷入口，改为上下堆叠并让页面自然滚动
+.dashboard__main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+// 画像卡片吸收主列剩余高度，内容按自身尺寸兜底
+.dashboard__main > .profile-card {
+  flex: 1 1 auto;
+}
+
+// 右侧边栏：滚动页面时快捷入口保持在视口内
+.dashboard__rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-width: 0;
+}
+
+// 窄桌面：右侧栏回到文档流并排在主内容之前，避免主列被压得过窄
 @media (max-width: 1199px) {
-  .dashboard__bottom {
+  .dashboard__body {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard__rail {
+    position: static;
+    order: -1;
   }
 }
 </style>

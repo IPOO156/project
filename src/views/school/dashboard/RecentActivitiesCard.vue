@@ -119,6 +119,7 @@ const emit = defineEmits<{
   gap: 12px;
   flex: 1;
   min-width: 0;
+  min-height: 36px;
   padding: 0 6px;
   border-bottom: 1px solid var(--el-border-color-light);
 
