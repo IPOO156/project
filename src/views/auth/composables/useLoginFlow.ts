@@ -334,6 +334,14 @@ export function useLoginFlow(options: LoginFlowOptions) {
         setTimeout(() => router.push('/teacher/dashboard'), 300)
       } else {
         userStore.setUserInfo(toStudentUserInfo(res.user))
+        // 学生登录成功：标记本次会话需要自动弹出年度成长总结（由首页消费）
+        try {
+          if (sessionStorage.getItem('annual-report-auto-suppress') !== '1') {
+            sessionStorage.setItem('annual-report-auto-pending', '1')
+          }
+        } catch {
+          // 忽略隐私模式下的存储异常
+        }
         setTimeout(() => router.push('/dashboard'), 600)
       }
       loading.value = false

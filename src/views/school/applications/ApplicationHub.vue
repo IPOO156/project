@@ -35,47 +35,61 @@ const route = useRoute()
 const router = useRouter()
 const submissionStore = useSubmissionStore()
 
+/** 申报分类分组：仅改变展示分组，10 个申报类型、接口与 ?tab= 路由均保持不变 */
+const CATEGORY_GROUPS = [
+  { key: 'honor-competition', label: '荣誉与竞赛' },
+  { key: 'research-innovation', label: '科研与创新' },
+  { key: 'practice-resume', label: '实践与履历' },
+  { key: 'learning-growth', label: '学习与成长' },
+] as const
+
 const modules = [
   {
     key: 'competition',
     label: '学科竞赛',
     icon: Trophy,
     component: CompetitionList,
+    group: 'honor-competition',
     desc: '竞赛成果与过程材料',
-  },
-  {
-    key: 'innovation',
-    label: '创新创业',
-    icon: Lightbulb,
-    component: InnovationList,
-    desc: '双创项目与实践记录',
-  },
-  {
-    key: 'research',
-    label: '学术研究',
-    icon: FlaskConical,
-    component: ResearchList,
-    desc: '科研成果与研究经历',
-  },
-  {
-    key: 'scholarship',
-    label: '奖学金',
-    icon: Medal,
-    component: ScholarshipList,
-    desc: '奖助学金申报信息',
   },
   {
     key: 'certificate',
     label: '荣誉证书',
     icon: Award,
     component: CertificateList,
+    group: 'honor-competition',
     desc: '荣誉与资格证明',
+  },
+  {
+    key: 'scholarship',
+    label: '奖学金',
+    icon: Medal,
+    component: ScholarshipList,
+    group: 'honor-competition',
+    desc: '奖助学金申报信息',
+  },
+  {
+    key: 'research',
+    label: '学术研究',
+    icon: FlaskConical,
+    component: ResearchList,
+    group: 'research-innovation',
+    desc: '科研成果与研究经历',
+  },
+  {
+    key: 'innovation',
+    label: '创新创业',
+    icon: Lightbulb,
+    component: InnovationList,
+    group: 'research-innovation',
+    desc: '双创项目与实践记录',
   },
   {
     key: 'internship',
     label: '实习经历',
     icon: Briefcase,
     component: InternshipList,
+    group: 'practice-resume',
     desc: '岗位实践与企业经历',
   },
   {
@@ -83,6 +97,7 @@ const modules = [
     label: '组织履历',
     icon: Users,
     component: OrganizationList,
+    group: 'practice-resume',
     desc: '学生工作与组织任职',
   },
   {
@@ -90,6 +105,7 @@ const modules = [
     label: '实训项目',
     icon: BarChart3,
     component: TrainingList,
+    group: 'practice-resume',
     desc: '课程实训与项目训练',
   },
   {
@@ -97,6 +113,7 @@ const modules = [
     label: '社会实践',
     icon: HeartHandshake,
     component: SocialPracticeList,
+    group: 'practice-resume',
     desc: '社会实践与志愿服务',
   },
   {
@@ -104,6 +121,7 @@ const modules = [
     label: '图书心得',
     icon: BookOpen,
     component: BookReportList,
+    group: 'learning-growth',
     desc: '阅读记录与心得沉淀',
   },
 ] as const
@@ -243,6 +261,7 @@ const overview = computed(() => {
       title="申报分类"
       :meta="`${filledCount}/${modules.length} 已填报`"
       :items="navItems"
+      :groups="CATEGORY_GROUPS"
       :active-key="activeKey"
       @select="switchModule"
     />

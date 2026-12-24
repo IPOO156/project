@@ -861,3 +861,19 @@ interface ConversationSummary {
 **创建新对话：** `POST /ai/conversations` — Body: `{ title?: string }`，返回 `ConversationSummary`
 
 **删除对话：** `DELETE /ai/conversations/:id`
+
+---
+
+## 十二、年度成长报告模块 Annual Report
+
+> 来源：《学生端接口文档》第十三章（V5.29）。前端实现：`src/shared/api/annual-report.ts`、`src/views/school/annual-report/`。后端仅返回 Markdown 正文与结构化数据，排版渲染由前端完成。
+
+| 接口             | 方法 | 路径                             | 说明                                                                                                                                |
+| ---------------- | ---- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 我的年度报告列表 | GET  | `/profile/annual-reports`        | 按 year 倒序返回 `AnnualReportSummary[]`，未生成返回空数组                                                                          |
+| 生成年度成长报告 | POST | `/profile/annual-reports`        | Body：`{ year?: number; forceRefresh?: boolean }`，返回完整报告 `AnnualReportDetail`；`forceRefresh=false` 且快照未变时复用已有报告 |
+| 获取年度报告     | GET  | `/profile/annual-reports/{year}` | 返回 `AnnualReportDetail`；未生成返回 404 + 错误码 `30001`                                                                          |
+
+错误码：`30001` 该年度报告尚未生成（前端静默处理）、`422` 参数校验失败、`429` 生成频率限制、`500` 生成或保存失败。
+
+> 错误处理（2026-12-24 更新）：以上三个接口统一 `silent` 请求，失败不弹全局错误提示。年度总结只使用后端年度报告接口，不做本地汇总降级：列表加载失败时在弹窗内展示「年度报告加载失败，请稍后重试」与「重新加载」；详情加载失败展示「报告加载失败」与「重新加载」；生成失败展示「年度报告生成失败，请稍后重试」与「重新生成」。

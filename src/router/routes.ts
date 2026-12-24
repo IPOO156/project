@@ -51,6 +51,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/school/achievements/AchievementWall.vue'),
         meta: { title: '成果墙' },
       },
+      // ─── 年度总结（消息中心弹窗，旧链接自动跳转到消息中心并打开弹窗） ───
+      {
+        path: 'annual-report',
+        redirect: { path: '/messages', query: { annual: '1' } },
+      },
       // ─── AI 助手 ───
       {
         path: 'ai-chat',

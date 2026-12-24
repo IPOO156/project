@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import type { NotificationCategory, NotificationStatus } from '@/shared/types/types'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Archive, Bell, CheckCheck, Filter, Mail, Search, Settings, X } from 'lucide-vue-next'
+import {
+  Archive,
+  ArrowRight,
+  Bell,
+  CheckCheck,
+  Filter,
+  Mail,
+  Search,
+  Settings,
+  Sparkles,
+  X,
+} from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import StudyTipInline from '@/components/ui/StudyTipInline.vue'
 import { NOTIFICATION_CATEGORY } from '@/shared/constants/dict'
 import { useNotificationStore } from '@/stores/stores'
+import AnnualReportDialog from '@/views/school/annual-report/AnnualReportDialog.vue'
 import MessageCard from './components/MessageCard.vue'
 import MessageSettings from './components/MessageSettings.vue'
 
@@ -18,7 +30,17 @@ import MessageSettings from './components/MessageSettings.vue'
  */
 
 const router = useRouter()
+const route = useRoute()
 const notificationStore = useNotificationStore()
+
+const annualYear = new Date().getFullYear()
+const annualReportOpen = ref(false)
+const annualStartWithFilm = ref(false)
+
+function openAnnualEntry() {
+  annualStartWithFilm.value = false
+  annualReportOpen.value = true
+}
 
 const keyword = ref('')
 const categoryFilter = ref<NotificationCategory | ''>('')
@@ -236,6 +258,11 @@ function openSettings() {
 
 onMounted(() => {
   notificationStore.fetchNotifications()
+  if (route.query.annual === '1') {
+    annualStartWithFilm.value = route.query.film === '1'
+    annualReportOpen.value = true
+    void router.replace({ path: '/messages' })
+  }
 })
 </script>
 
@@ -271,6 +298,35 @@ onMounted(() => {
         </el-button>
       </div>
     </header>
+
+    <!-- 年度成长总结入口（弹窗呈现，不占侧边栏） -->
+    <section class="annual-entry" aria-label="年度成长总结">
+      <span class="annual-entry__grid" aria-hidden="true" />
+      <span class="annual-entry__year" aria-hidden="true">{{ annualYear }}</span>
+      <div class="annual-entry__main">
+        <span class="annual-entry__eyebrow">
+          <Sparkles :size="12" aria-hidden="true" />
+          ANNUAL GROWTH REPORT · {{ annualYear }} 年度特刊
+        </span>
+        <h2 class="annual-entry__title">你的 {{ annualYear }} 年度成长总结已就绪</h2>
+        <p class="annual-entry__desc">
+          把这一年的荣誉、足迹与成长装订成册，回看那些认真走过的瞬间。
+        </p>
+        <div class="annual-entry__actions">
+          <button type="button" class="annual-entry__cta" @click="openAnnualEntry">
+            开启年度回顾
+            <ArrowRight :size="15" aria-hidden="true" />
+          </button>
+          <span class="annual-entry__hint">弹窗沉浸式浏览 · 支持年度影片与海报</span>
+        </div>
+      </div>
+      <div class="annual-entry__badge" aria-hidden="true">
+        <span>VOL.{{ annualYear }}</span>
+        <small>YEAR IN REVIEW</small>
+      </div>
+    </section>
+
+    <AnnualReportDialog v-model="annualReportOpen" :start-with-film="annualStartWithFilm" />
 
     <!-- 工具栏 -->
     <div class="panel-toolbar">
@@ -635,6 +691,164 @@ onMounted(() => {
   .mc-input-wrap,
   .mc-select {
     width: 100%;
+  }
+}
+.annual-entry {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 16px;
+  padding: 24px 28px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 203, 166, 0.24);
+  border-radius: var(--mc-radius);
+  background:
+    radial-gradient(80% 120% at 92% 0%, rgba(212, 165, 116, 0.24), transparent 58%),
+    linear-gradient(140deg, #122840 0%, #1b3757 58%, #24476f 100%);
+  color: #f8fafc;
+  animation: mc-fade-in 0.5s ease both;
+}
+
+.annual-entry__grid {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(248, 250, 252, 0.045) 0 1px,
+    transparent 1px 92px
+  );
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), transparent 92%);
+  pointer-events: none;
+}
+
+.annual-entry__year {
+  position: absolute;
+  top: -22px;
+  right: 150px;
+  color: rgba(212, 165, 116, 0.13);
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  font-size: 150px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.annual-entry__main {
+  position: relative;
+  min-width: 0;
+}
+
+.annual-entry__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e8cba6;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+.annual-entry__title {
+  margin: 8px 0 0;
+  color: #f8fafc;
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  font-size: clamp(20px, 2.4vw, 28px);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.annual-entry__desc {
+  margin: 8px 0 0;
+  color: rgba(248, 250, 252, 0.68);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.annual-entry__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.annual-entry__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid #e8cba6;
+  border-radius: 8px;
+  background: #e8cba6;
+  color: #162f4d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+
+  &:hover {
+    background: #f2ddc2;
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #e8cba6;
+    outline-offset: 2px;
+  }
+}
+
+.annual-entry__hint {
+  color: rgba(248, 250, 252, 0.46);
+  font-size: 11px;
+}
+
+.annual-entry__badge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+  padding-left: 20px;
+  border-left: 1px solid rgba(248, 250, 252, 0.16);
+  color: rgba(248, 250, 252, 0.72);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+
+  small {
+    color: rgba(232, 203, 166, 0.72);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+  }
+}
+
+@media (max-width: 760px) {
+  .annual-entry {
+    padding: 18px 16px;
+  }
+
+  .annual-entry__badge {
+    display: none;
+  }
+
+  .annual-entry__year {
+    right: -10px;
+    font-size: 110px;
+  }
+
+  .annual-entry__desc {
+    font-size: 12px;
   }
 }
 </style>

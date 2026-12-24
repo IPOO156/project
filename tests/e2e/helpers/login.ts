@@ -39,12 +39,24 @@ export async function login(
   page: Page,
   tab: LoginTab,
   account: { userNo: string; password: string },
+  options?: { annualAuto?: boolean },
 ): Promise<void> {
   if (!account.password) {
     throw new Error(
       '缺少测试账号密码环境变量：请设置 VITE_E2E_PASSWORD（或 E2E_PASSWORD）后再运行需要真实后端的 E2E，' +
         '例如 PowerShell: $env:VITE_E2E_PASSWORD="<密码>"。密码向联调后端负责人索取。',
     )
+  }
+  // 学生登录后首次进入首页会自动弹出年度总结；普通用例默认写入会话抑制标记跳过，
+  // 需要验证自动弹窗的用例传 { annualAuto: true }。
+  if (!options?.annualAuto) {
+    await page.addInitScript(() => {
+      try {
+        sessionStorage.setItem('annual-report-auto-suppress', '1')
+      } catch {
+        // 忽略隐私模式下的存储异常
+      }
+    })
   }
   await page.goto('/login')
 
