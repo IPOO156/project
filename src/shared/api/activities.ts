@@ -1,4 +1,5 @@
 import request from './request'
+import { invalidateActivityCatalog } from './submission/activityCatalogState'
 
 /** 动态记录类型 */
 export type ActivityType = 'archive' | 'award' | 'career_plan'
@@ -76,7 +77,7 @@ export function getActivityDetail(
 }
 
 /** 编辑动态记录（PUT /activities/{type}/{activityId}） */
-export function updateActivity(
+export async function updateActivity(
   activityId: number,
   type: ActivityType,
   payload: Record<string, unknown>,
@@ -87,21 +88,38 @@ export function updateActivity(
   currentVersion: number
   submitCount: number
 }> {
-  return request.put(`/activities/${type}/${activityId}`, payload)
+  const result = await request.put<
+    unknown,
+    {
+      archiveId: number
+      status: number
+      statusLabel: string
+      currentVersion: number
+      submitCount: number
+    }
+  >(`/activities/${type}/${activityId}`, payload)
+  invalidateActivityCatalog()
+  return result
 }
 
 /** 删除动态记录（DELETE /activities/{type}/{activityId}） */
-export function deleteActivity(activityId: number, type: ActivityType): Promise<void> {
-  return request.delete(`/activities/${type}/${activityId}`)
+export async function deleteActivity(activityId: number, type: ActivityType): Promise<void> {
+  await request.delete(`/activities/${type}/${activityId}`)
+  invalidateActivityCatalog()
 }
 
 /** 撤回申报（PUT /activities/{type}/{activityId}/withdraw） */
-export function withdrawActivity(
+export async function withdrawActivity(
   activityId: number,
   type: ActivityType,
 ): Promise<{
   status: number
   statusLabel: string
 }> {
-  return request.put(`/activities/${type}/${activityId}/withdraw`, null)
+  const result = await request.put<unknown, { status: number; statusLabel: string }>(
+    `/activities/${type}/${activityId}/withdraw`,
+    null,
+  )
+  invalidateActivityCatalog()
+  return result
 }

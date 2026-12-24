@@ -178,7 +178,7 @@ async function handleRegister() {
       captchaCode: form.captcha.trim(),
     })
     // 注册即登录：写入会话级 token（关闭浏览器即失效）
-    userStore.setToken(res.accessToken, false)
+    userStore.setToken(res.accessToken, false, true)
     userStore.setUserInfo(toStudentUserInfo(res.user))
     registered.value = true
     ElMessage.success('注册成功，正在进入系统')

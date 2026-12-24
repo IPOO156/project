@@ -133,8 +133,10 @@ onMounted(() => {
       alert-title="竞赛之星报名说明"
       alert-description="竞赛之星用于评选在学科竞赛中表现突出的同学。请填写参赛信息及获奖情况，提交后可在下方查看报名记录。"
       :show-records="true"
+      readonly
       :records="page.records"
       :submitting="page.submitting"
+      :saving="page.draftSaving"
       :is-editing="page.isEditing"
       :status="page.currentStatus"
       :rejection-reason="page.rejectionReason"

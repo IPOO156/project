@@ -127,8 +127,10 @@ onMounted(() => {
       alert-title="双创之星报名说明"
       alert-description="双创之星用于评选在创新创业实践中表现突出的同学。请填写公司信息、行业类型、申报人排名及注册时间，提交后可在下方查看报名记录。"
       :show-records="true"
+      readonly
       :records="page.records"
       :submitting="page.submitting"
+      :saving="page.draftSaving"
       :is-editing="page.isEditing"
       :status="page.currentStatus"
       :rejection-reason="page.rejectionReason"

@@ -6,7 +6,12 @@ import {
   scopedStorageKey,
 } from '@/shared/utils/storageScope'
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+  // 该组直接改写 localStorage 模拟身份，固定为「记住我」，避免触发旧缓存迁移。
+  localStorage.setItem('remember_me', '1')
+})
 
 function loginAs(id: string | number, extra: Record<string, unknown> = {}) {
   localStorage.setItem('user_info_cache', JSON.stringify({ id, ...extra }))

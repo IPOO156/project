@@ -10,7 +10,7 @@ import { getAchievementDetail, getAchievements } from '@/shared/api/achievements
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'confirm', files: PickedAchievementFile[]): void
+  (e: 'confirm', files: PickedAchievementFile[], extras: Array<Record<string, unknown>>): void
 }>()
 
 const items = ref<AchievementListItem[]>([])
@@ -24,11 +24,13 @@ const confirmError = ref('')
 const visibleItems = computed(() => {
   const text = keyword.value.trim()
   if (!text) return items.value
-  return items.value.filter((item) => item.title.includes(text) || item.issuer.includes(text))
+  return items.value.filter(
+    (item) => item.title.includes(text) || (item.issuer ?? '').includes(text),
+  )
 })
 
 function isSelectable(item: AchievementListItem): boolean {
-  return item.materialStatus !== 'missing' && item.fileCount > 0
+  return item.fileCount > 0
 }
 
 function toggle(id: string) {
@@ -37,7 +39,8 @@ function toggle(id: string) {
     : [...selected.value, id]
 }
 
-function formatDate(value: string): string {
+function formatDate(value: string | null): string {
+  if (!value) return ''
   const [year, month, day] = value.slice(0, 10).split('-')
   return year && month && day ? `${year}.${month}.${day}` : value
 }
@@ -46,7 +49,7 @@ async function load() {
   loading.value = true
   error.value = false
   try {
-    const data = await getAchievements({ category: 'all', status: 'archived', per_page: 50 })
+    const data = await getAchievements({ category: 'all', per_page: 50 })
     items.value = (data.list ?? []).filter(isSelectable)
   } catch {
     error.value = true
@@ -63,26 +66,25 @@ async function confirm() {
     const details = await Promise.all(
       selected.value.map((id) => getAchievementDetail(id).catch(() => null)),
     )
-    const files = details
-      .filter((detail): detail is AchievementDetail => !!detail)
-      .flatMap((detail) =>
-        detail.attachments.map((file) => ({
-          achievementId: detail.id,
-          achievementVersion: detail.version,
-          achievementTitle: detail.title,
-          fileId: file.fileId,
-          fileName: file.fileName,
-          mimeType: file.mimeType,
-          url: file.url,
-          previewUrl: file.previewUrl,
-        })),
-      )
+    const available = details.filter((detail): detail is AchievementDetail => !!detail)
+    const files = available.flatMap((detail) =>
+      detail.attachments.map((file) => ({
+        achievementId: detail.id,
+        achievementTitle: detail.title,
+        fileId: file.fileId,
+        fileName: file.fileName,
+        mimeType: file.mimeType,
+        url: file.url,
+        previewUrl: file.previewUrl,
+      })),
+    )
+    const extras = available.map((detail) => detail.extra ?? {})
 
     if (files.length === 0) {
       confirmError.value = '所选成果没有可引用的附件，请先到成果墙补充材料'
       return
     }
-    emit('confirm', files)
+    emit('confirm', files, extras)
   } catch {
     confirmError.value = '读取成果附件失败，请重试'
   } finally {
@@ -108,12 +110,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <div class="ap-panel" role="dialog" aria-modal="true" aria-labelledby="ap-title">
         <header class="ap-head">
           <div>
-            <h2 id="ap-title" class="ap-head__title">
-              从成果墙选择
-              <span class="ap-badge">开发中</span>
-            </h2>
+            <h2 id="ap-title" class="ap-head__title">从成果墙选择</h2>
             <p class="ap-head__desc">
-              选中的证书按当前版本冻结快照，提交后成果再有改动也不影响本次申报。
+              选中后把附件加入申报，并可将证书中的通用信息回填到表单；申报使用附件副本，不会移走成果墙原件。
             </p>
           </div>
           <button type="button" class="ap-close" aria-label="关闭" @click="emit('close')">
@@ -123,13 +122,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <div class="ap-search">
           <Search :size="14" />
-          <input v-model="keyword" class="ap-search__input" placeholder="搜索成果名称或颁发单位" />
+          <input
+            v-model="keyword"
+            class="ap-search__input"
+            autocomplete="off"
+            placeholder="搜索成果名称或颁发单位"
+          />
         </div>
 
         <div class="ap-body">
           <p v-if="loading" class="ap-hint">正在读取成果墙…</p>
           <p v-else-if="error" class="ap-hint ap-hint--error">
-            成果墙正在开发中，暂时无法选择已有证书，请先上传本地文件。
+            成果墙暂时无法读取，请稍后重试；也可以先直接上传本地文件。
           </p>
           <p v-else-if="visibleItems.length === 0" class="ap-hint">
             没有可选的成果，请先在成果墙归档证书。
@@ -149,8 +153,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span class="ap-item__main">
                   <span class="ap-item__title">{{ item.title }}</span>
                   <span class="ap-item__meta">
-                    {{ item.categoryLabel }} · {{ item.level || '未定级' }} · {{ item.issuer }} ·
-                    {{ formatDate(item.eventAt) }} · {{ item.fileCount }} 份附件
+                    {{ item.categoryLabel }} · {{ item.level || '未定级' }} ·
+                    {{ item.issuer || '颁发单位未填' }} · {{ formatDate(item.eventAt) }} ·
+                    {{ item.fileCount }} 份附件
                   </span>
                 </span>
               </button>

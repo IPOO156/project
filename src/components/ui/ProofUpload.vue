@@ -3,9 +3,10 @@ import type { UploadFile, UploadInstance, UploadUserFile } from 'element-plus'
 import type { PickedAchievementFile } from '@/shared/api/achievements'
 import { ElImageViewer, ElMessage } from 'element-plus'
 import { Eye, FolderOpen, Trash2, Upload } from 'lucide-vue-next'
-import { reactive, ref } from 'vue'
+import { inject, reactive, ref } from 'vue'
 import AchievementPickerDialog from '@/components/ui/AchievementPickerDialog.vue'
 import { deleteFile, previewFile, uploadFile } from '@/shared/api/common'
+import { achievementPrefillKey } from '@/shared/api/submission/achievement-prefill'
 
 interface Props {
   accept?: string
@@ -29,9 +30,8 @@ const fileList = defineModel<UploadUserFile[]>('fileList', { default: () => [] }
 /** 上传附件（运行时由上传结果回填 fileId，提交映射据此生成 evidenceFileIds） */
 interface EvidenceUploadFile extends UploadUserFile {
   fileId?: number
-  /** 来自成果墙的附件：提交时随 achievementEvidence 一起冻结快照 */
+  /** 来自成果墙的附件：移除申报引用时不得删除成果墙原文件 */
   achievementId?: string
-  achievementVersion?: number
   achievementFileId?: string
   sourceUrl?: string
 }
@@ -44,6 +44,7 @@ const previewing = ref(false)
 const imageViewerVisible = ref(false)
 const imageViewerUrl = ref('')
 const pickerVisible = ref(false)
+const prefillFromAchievement = inject(achievementPrefillKey, null)
 
 const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']
 
@@ -101,7 +102,7 @@ function handleRemove(file: UploadFile, list: UploadFile[]) {
 }
 
 /** 成果墙选材：把选中成果的附件并入当前附件列表，与手动上传的文件共存 */
-function handlePicked(files: PickedAchievementFile[]) {
+function handlePicked(files: PickedAchievementFile[], extras: Array<Record<string, unknown>>) {
   // 去重键必须与下方 key 同构（achievementId:fileId）。
   // 只存 achievementFileId 会与复合 key 永远不相等，导致重复选同一份附件时重复入列。
   const existing = new Set(
@@ -127,12 +128,14 @@ function handlePicked(files: PickedAchievementFile[]) {
       status: 'success',
       fileId: Number.isFinite(numericId) ? numericId : undefined,
       achievementId: file.achievementId,
-      achievementVersion: file.achievementVersion,
       achievementFileId: file.fileId,
       sourceUrl: file.previewUrl || file.url,
     } as UploadUserFile)
   })
   fileList.value = [...fileList.value, ...appended]
+  if (appended.length > 0 && prefillFromAchievement) {
+    for (const extra of extras) prefillFromAchievement(extra)
+  }
   pickerVisible.value = false
   if (appended.length === 0) ElMessage.info('所选证书已在附件列表中')
 }
@@ -266,13 +269,12 @@ async function handlePreview(file: UploadFile) {
 <template>
   <div class="proof-upload">
     <div class="proof-upload__bar">
-      <span class="proof-upload__bar-tip">可直接上传证书文件；从成果墙选择功能开发中</span>
+      <span class="proof-upload__bar-tip">可直接上传证书文件，或从成果墙选择已有附件</span>
       <span class="proof-upload__pick-wrap">
         <button type="button" class="proof-upload__pick" @click="pickerVisible = true">
           <FolderOpen :size="14" />
           从成果墙选择
         </button>
-        <span class="proof-upload__pick-badge">开发中</span>
       </span>
     </div>
 

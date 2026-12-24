@@ -1,4 +1,5 @@
 import type { AxiosProgressEvent } from 'axios'
+import type { RequestConfig } from './request'
 import request from './request'
 
 /* ===================== 文件通用接口 ===================== */
@@ -115,6 +116,38 @@ export interface DictOption {
 /** 字典数据（GET /common/dict） */
 export function getDict(dictType: string): Promise<DictOption[]> {
   return request.get('/common/dict', { params: { dictType } })
+}
+
+/* ===================== 输入联想（2.6） ===================== */
+
+/** 联想字段编码；中文枚举名由后端兼容，前端统一传英文编码。 */
+export type SuggestionField =
+  | 'competition'
+  | 'company'
+  | 'project'
+  | 'award'
+  | 'certificate'
+  | 'issuing_unit'
+  | 'internship_company'
+  | 'department'
+  | 'activity'
+  | 'organization_unit'
+
+/**
+ * 输入联想（GET /common/suggestions）。
+ * 失败时由调用方静默降级为普通输入框，不阻断申报。
+ */
+export function getSuggestions(
+  field: SuggestionField,
+  keyword = '',
+  limit = 10,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  return request.get('/common/suggestions', {
+    params: { field, keyword: keyword.trim() || undefined, limit },
+    signal,
+    silent: true,
+  } as RequestConfig)
 }
 
 /* ===================== 指标树 ===================== */

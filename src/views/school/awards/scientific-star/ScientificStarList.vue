@@ -16,8 +16,8 @@ const activeTab = ref<'project' | 'copyright' | 'paper'>(
 
 <template>
   <div class="app-page page-enter">
-    <el-alert title="科研之星报名说明" type="info" :closable="false" show-icon>
-      <p>科研之星报名包含科研项目、软件著作权和论文三类成果，请根据实际情况填写并上传证明材料。</p>
+    <el-alert title="科研之星存量记录" type="info" :closable="false" show-icon>
+      <p>新增报名入口已关闭。下方保留科研项目、软件著作权和论文的存量记录查询与历史版本。</p>
     </el-alert>
 
     <!-- 子页签只包住页签条本身，不再用 el-card 包整页：

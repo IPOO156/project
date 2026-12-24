@@ -20,6 +20,7 @@ import {
   listTeacherNotificationRecords,
   sendTeacherBatchNotification,
 } from '@/shared/api/teacher-student-profile'
+import { isApiEndpointMissing } from '@/shared/utils/apiError'
 
 /** 与后端 TeacherStudentService.MAX_BATCH_RECIPIENTS 保持一致 */
 const MAX_BATCH_RECIPIENTS = 300
@@ -27,9 +28,13 @@ const MAX_BATCH_RECIPIENTS = 300
 const loading = ref(false)
 const sending = ref(false)
 const classes = ref<TeacherNotificationClassItem[]>([])
+const classesFailed = ref(false)
+const classesUnavailable = ref(false)
 
 const recordLoading = ref(false)
 const records = ref<TeacherNotificationRecordItem[]>([])
+const recordFailed = ref(false)
+const recordsUnavailable = ref(false)
 const recordTotal = ref(0)
 const recordPage = ref(1)
 const recordPerPage = ref(10)
@@ -48,6 +53,7 @@ const overLimit = computed(() => recipientCount.value > MAX_BATCH_RECIPIENTS)
 const canSubmit = computed(
   () =>
     !sending.value &&
+    !classesUnavailable.value &&
     !!selectedClass.value &&
     recipientCount.value > 0 &&
     !overLimit.value &&
@@ -65,10 +71,14 @@ function classLabel(item: TeacherNotificationClassItem): string {
 
 async function loadClasses() {
   loading.value = true
+  classesFailed.value = false
+  classesUnavailable.value = false
   try {
     classes.value = (await listTeacherNotificationClasses()) ?? []
-  } catch {
+  } catch (error) {
     classes.value = []
+    classesFailed.value = true
+    classesUnavailable.value = isApiEndpointMissing(error)
   } finally {
     loading.value = false
   }
@@ -76,6 +86,8 @@ async function loadClasses() {
 
 async function loadRecords() {
   recordLoading.value = true
+  recordFailed.value = false
+  recordsUnavailable.value = false
   try {
     const page = await listTeacherNotificationRecords({
       page: recordPage.value,
@@ -83,9 +95,11 @@ async function loadRecords() {
     })
     records.value = page?.list ?? []
     recordTotal.value = page?.total ?? 0
-  } catch {
+  } catch (error) {
     records.value = []
     recordTotal.value = 0
+    recordFailed.value = true
+    recordsUnavailable.value = isApiEndpointMissing(error)
   } finally {
     recordLoading.value = false
   }
@@ -151,7 +165,32 @@ onMounted(() => {
         </el-button>
       </div>
       <div v-loading="loading" class="mc-card__body">
-        <el-form label-width="90px" @submit.prevent>
+        <el-alert
+          v-if="classesUnavailable"
+          class="student-notice__unavailable"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="班级通知功能暂未开放（接口不存在），当前无法选择班级或发送通知。"
+        />
+        <el-alert
+          v-else-if="classesFailed"
+          class="student-notice__unavailable"
+          type="error"
+          :closable="false"
+          show-icon
+          title="班级列表加载失败，请稍后重试。"
+        />
+        <el-button
+          v-if="classesFailed"
+          class="student-notice__retry"
+          link
+          type="primary"
+          @click="loadClasses"
+        >
+          重新加载班级
+        </el-button>
+        <el-form v-if="!classesUnavailable" label-width="90px" @submit.prevent>
           <el-form-item label="目标班级" required>
             <el-select
               v-model="form.classId"
@@ -200,7 +239,7 @@ onMounted(() => {
           </el-form-item>
         </el-form>
         <el-empty
-          v-if="!loading && !classes.length"
+          v-if="!loading && !classesFailed && !classes.length"
           description="当前账号没有可发送通知的班级"
           :image-size="72"
         />
@@ -213,36 +252,54 @@ onMounted(() => {
         <el-button :icon="RefreshCw" :loading="recordLoading" @click="loadRecords">刷新</el-button>
       </div>
       <div class="mc-card__body">
-        <el-table v-loading="recordLoading" :data="records" stripe>
-          <el-table-column label="发送时间" width="180">
-            <template #default="{ row }">{{ row.createdAt ?? '-' }}</template>
-          </el-table-column>
-          <el-table-column label="班级" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.className ?? '-' }}</template>
-          </el-table-column>
-          <el-table-column prop="title" label="标题" min-width="160" show-overflow-tooltip />
-          <el-table-column prop="content" label="内容" min-width="220" show-overflow-tooltip />
-          <el-table-column label="收件人数" width="100" align="center">
-            <template #default="{ row }">{{ row.recipientCount }} 人</template>
-          </el-table-column>
-        </el-table>
-        <div class="student-notice__pagination">
-          <el-pagination
-            v-model:current-page="recordPage"
-            v-model:page-size="recordPerPage"
-            :total="recordTotal"
-            :page-sizes="[10, 20, 50]"
-            layout="total, sizes, prev, pager, next"
-            background
-            @current-change="loadRecords"
-            @size-change="loadRecords"
-          />
-        </div>
-        <el-empty
-          v-if="!recordLoading && !records.length"
-          description="暂无发送记录"
-          :image-size="72"
+        <el-alert
+          v-if="recordsUnavailable"
+          class="student-notice__unavailable"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="发送记录功能暂未开放（接口不存在），当前无法查询历史通知。"
         />
+        <template v-else>
+          <el-alert
+            v-if="recordFailed"
+            class="student-notice__unavailable"
+            type="error"
+            :closable="false"
+            show-icon
+            title="发送记录加载失败，请稍后重试。"
+          />
+          <el-table v-loading="recordLoading" :data="records" stripe>
+            <el-table-column label="发送时间" width="180">
+              <template #default="{ row }">{{ row.createdAt ?? '-' }}</template>
+            </el-table-column>
+            <el-table-column label="班级" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.className ?? '-' }}</template>
+            </el-table-column>
+            <el-table-column prop="title" label="标题" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="content" label="内容" min-width="220" show-overflow-tooltip />
+            <el-table-column label="收件人数" width="100" align="center">
+              <template #default="{ row }">{{ row.recipientCount }} 人</template>
+            </el-table-column>
+          </el-table>
+          <div class="student-notice__pagination">
+            <el-pagination
+              v-model:current-page="recordPage"
+              v-model:page-size="recordPerPage"
+              :total="recordTotal"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              background
+              @current-change="loadRecords"
+              @size-change="loadRecords"
+            />
+          </div>
+          <el-empty
+            v-if="!recordLoading && !recordFailed && !records.length"
+            description="暂无发送记录"
+            :image-size="72"
+          />
+        </template>
       </div>
     </div>
   </div>
@@ -254,8 +311,13 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
 
-  &__hint {
+  &__hint,
+  &__unavailable {
     border-radius: 10px;
+  }
+
+  &__retry {
+    margin-top: 8px;
   }
 
   &__count {

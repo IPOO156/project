@@ -3,6 +3,7 @@ import { toLocalDateString } from '@/shared/utils/time'
 import { asOptionalNumber, asRecord, asText } from '@/shared/utils/unknown'
 import { deleteActivity, updateActivity } from '../activities'
 import request from '../request'
+import { invalidateActivityCatalog } from './activityCatalogState'
 import {
   APPLICATION_CONTRACTS,
   RESEARCH_STAR_SUB_CONTRACTS,
@@ -92,7 +93,9 @@ export async function submitApplication(data: Record<string, unknown>): Promise<
     // 后端 8.3 目前只有 POST 新建接口，没有主记录/子项更新接口：
     // 即使 data.recordId 存在，这里也只能新建主记录（编辑已退回记录会产生重复申报）。
     // 需要的 GET/PUT 契约见 docs/api-research-star-update.md，后端补齐后在此增加 recordId 更新分支。
-    return submitResearchStarApplication(type, data)
+    const result = await submitResearchStarApplication(type, data)
+    invalidateActivityCatalog()
+    return result
   }
 
   const contract = APPLICATION_CONTRACTS[type]
@@ -111,6 +114,7 @@ export async function submitApplication(data: Record<string, unknown>): Promise<
     res = await request.post(contract.endpoint, payload)
   }
   const result = asRecord(res)
+  invalidateActivityCatalog()
   return {
     id: asText(result.archiveId ?? result.applicationId ?? Date.now()),
     type: type as ApplicationType,
@@ -147,7 +151,9 @@ export async function createDraft(
   if (!contract) return undefined
   const payload = await buildContractPayload(type, { ...data, isDraft: 1 })
   const res = asRecord(await request.post(contract.endpoint, payload))
-  return asOptionalNumber(res.archiveId ?? res.applicationId)
+  const draftId = asOptionalNumber(res.archiveId ?? res.applicationId)
+  if (draftId != null) invalidateActivityCatalog()
+  return draftId
 }
 
 // 草稿自动保存已迁至真实接口（见 createDraft 与 useFormDraft.saveToBackend）：

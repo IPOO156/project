@@ -10,6 +10,8 @@ interface Props {
   alertDescription: string
   isEditing?: boolean
   submitting?: boolean
+  /** 保存草稿进行中：按钮 loading + 禁用，避免连点重复建草稿 */
+  saving?: boolean
   records?: T[]
   showAlert?: boolean
   showRecords?: boolean
@@ -17,6 +19,10 @@ interface Props {
   rejectionReason?: string
   enrollmentInfo?: Record<string, string>
   submitText?: string
+  editDisabled?: boolean
+  editDisabledReason?: string
+  /** 奖项合并后仅保留存量记录查询，隐藏新增/编辑表单与写操作。 */
+  readonly?: boolean
 }
 
 withDefaults(defineProps<Props>(), {
@@ -24,9 +30,13 @@ withDefaults(defineProps<Props>(), {
   showAlert: true,
   showRecords: true,
   status: '',
+  saving: false,
   rejectionReason: '',
   enrollmentInfo: undefined,
   submitText: '提交报名',
+  editDisabled: false,
+  editDisabledReason: '当前后端不支持编辑，请查看或重新申报',
+  readonly: false,
 })
 
 const emit = defineEmits<{
@@ -57,7 +67,15 @@ const noticeOpen = ref(false)
       v-if="rejectionReason && (status === 'rejected' || status === 'pending')"
       :reason="rejectionReason"
     />
-    <el-alert v-if="showAlert" type="info" :closable="false" show-icon>
+    <el-alert
+      v-if="readonly"
+      type="info"
+      :closable="false"
+      show-icon
+      title="奖项新增报名入口已关闭"
+      description="按申报类型合并方案，本页仅保留存量记录查看、计分影响、版本历史与评选说明；新增成果请前往申报中心对应档案分类。"
+    />
+    <el-alert v-else-if="showAlert" type="info" :closable="false" show-icon>
       <template #title>
         <span class="app-page__alert-title">
           {{ alertTitle }}
@@ -83,7 +101,7 @@ const noticeOpen = ref(false)
       </div>
     </el-alert>
 
-    <el-card class="form-card">
+    <el-card v-if="!readonly" class="form-card">
       <template #header>
         <!-- 表单卡是页面的主操作区：标题 + 说明让「在哪里填报」一眼可见；
              上方报名说明已带图标，此处不再重复放图标 -->
@@ -100,7 +118,13 @@ const noticeOpen = ref(false)
       <slot name="form" />
 
       <div class="form-actions">
-        <el-button v-if="canEdit(status)" @click="emit('saveDraft')">保存草稿</el-button>
+        <el-button
+          v-if="canEdit(status)"
+          :loading="saving"
+          :disabled="saving"
+          @click="emit('saveDraft')"
+          >保存草稿</el-button
+        >
         <el-button v-if="isEditing && canEdit(status)" @click="emit('cancel')">取消</el-button>
         <el-button
           v-if="canEdit(status)"
@@ -119,6 +143,9 @@ const noticeOpen = ref(false)
       :records="records"
       :show-records="showRecords"
       :status="status"
+      :edit-disabled="editDisabled"
+      :edit-disabled-reason="editDisabledReason"
+      :readonly="readonly"
       @view="emit('view', $event as T)"
       @edit="emit('edit', $event as T)"
       @remove="emit('remove', $event as T)"

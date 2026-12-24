@@ -6,12 +6,14 @@
  * 这里从登录后写入的 user_info_cache 中取用户 id 作为命名空间；
  * 未登录或缓存不可用时统一落到 anonymous，避免把不同用户的空态混在一起。
  */
+import { readAccountCache } from './accountCache'
+
 const USER_CACHE_KEY = 'user_info_cache'
 
 export function getStorageScope(): string {
   if (typeof window === 'undefined') return 'anonymous'
   try {
-    const raw = localStorage.getItem(USER_CACHE_KEY)
+    const raw = readAccountCache(USER_CACHE_KEY)
     if (!raw) return 'anonymous'
     const info = JSON.parse(raw) as { id?: string | number; studentId?: string; username?: string }
     const id = info?.id ?? info?.studentId ?? info?.username

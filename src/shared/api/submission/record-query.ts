@@ -7,7 +7,7 @@ import type {
 } from '@/shared/types/types'
 import { APPLICATION_TYPE_MAP } from '@/shared/constants/dict'
 // 6.1 动态记录/6.5 撤销：申报记录数据源从 /submissions 迁移到 /activities（后端对学生端仅实现 /activities 系列）
-import { getActivities } from '../activities'
+import { getActivityCatalog } from './activity-catalog'
 import { ARCHIVE_TYPE_TO_KEY } from './archive-type'
 import { sourcePathOf } from './record-utils'
 
@@ -82,23 +82,10 @@ function matchFilters(record: SubmissionRecord, filters?: SubmissionFilters): bo
  */
 export async function getSubmissionRecords(
   filters?: SubmissionFilters,
+  force = false,
 ): Promise<SubmissionRecord[]> {
-  // 筛选在前端完成，因此需拉全量：后端单页上限 100（PageParam @Max），逐页拉取直至 total。
-  // 设 20 页上限（2000 条）防止异常 total 导致无限请求；超出部分在控制台明确告警，不静默截断。
-  const PER_PAGE = 100
-  const MAX_PAGES = 20
-  const items: ActivityListItem[] = []
-  let total = 0
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const res = await getActivities({ page, perPage: PER_PAGE })
-    const list = res?.list ?? []
-    items.push(...list)
-    total = res?.total ?? items.length
-    if (list.length === 0 || items.length >= total) break
-  }
-  if (items.length < total) {
-    console.warn(`[submission] 申报记录共 ${total} 条，仅加载前 ${items.length} 条`)
-  }
+  // 汇总页与分类页共享同一份全量原始目录；筛选和映射仍在各自调用方完成。
+  const items = await getActivityCatalog(force)
   const all = items.map(mapActivityToSubmission)
   return filters ? all.filter((r) => matchFilters(r, filters)) : all
 }

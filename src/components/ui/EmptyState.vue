@@ -10,6 +10,7 @@
 import { FileSearch } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { USER_INFO_CACHE_KEY } from '@/shared/constants/storageKeys'
+import { readAccountCache } from '@/shared/utils/accountCache'
 import StudyTipInline from './StudyTipInline.vue'
 
 interface Props {
@@ -35,7 +36,7 @@ const props = withDefaults(defineProps<Props>(), {
 function readIsStaff(): boolean {
   if (typeof window === 'undefined') return false
   try {
-    const raw = localStorage.getItem(USER_INFO_CACHE_KEY)
+    const raw = readAccountCache(USER_INFO_CACHE_KEY)
     return raw ? JSON.parse(raw).loginType === 'teacher' : false
   } catch {
     return false

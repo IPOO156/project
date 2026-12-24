@@ -3,11 +3,16 @@ import type { QuickEntry } from '../composables/useQuickEntries'
 import { ArrowRight, RefreshCw, Settings2, X } from 'lucide-vue-next'
 import { ref } from 'vue'
 
-const props = defineProps<{
-  entries: QuickEntry[]
-  /** 候选池总数（真实菜单入口数），用于头部 N / 总数 与库位点阵 */
-  totalCount: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    entries: QuickEntry[]
+    /** 候选池总数（真实菜单入口数），用于头部 N / 总数 与库位点阵 */
+    totalCount: number
+    /** grid：宽幅双列卡片；rail：首页右侧边栏单列列表 */
+    variant?: 'grid' | 'rail'
+  }>(),
+  { variant: 'grid' },
+)
 
 const emit = defineEmits<{
   (e: 'entryClick', entry: QuickEntry): void
@@ -72,7 +77,7 @@ function handleDragEndVisual() {
 </script>
 
 <template>
-  <section class="quick-card" aria-label="快捷入口">
+  <section class="quick-card" :class="{ 'is-rail': variant === 'rail' }" aria-label="快捷入口">
     <header class="quick-card__head">
       <h2 class="quick-card__title">快捷入口</h2>
       <span class="quick-card__count">{{ entries.length }} / {{ totalCount }}</span>
@@ -269,6 +274,15 @@ function handleDragEndVisual() {
   // 行高按容器剩余高度均分，让入口随卡片一起长高而不是挤在顶部
   grid-auto-rows: minmax(0, 1fr);
   gap: 8px;
+}
+
+// 右侧边栏形态：窄栏内自然单列，容器变宽时自动多列（窄屏全宽场景）
+.quick-card.is-rail {
+  .quick-grid {
+    height: auto;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-auto-rows: minmax(52px, auto);
+  }
 }
 
 .qitem {

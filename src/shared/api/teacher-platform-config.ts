@@ -7,13 +7,12 @@
  *   - 学生账号批量导入   /admin/users/import、/import-template
  *   - 学期导入记录       /admin/semesters/import-records
  *   - 统计组织下钻       /admin/statistics/overview
- *   - 竞赛联想库导入     /admin/suggestions/competitions/import
+ *   - 输入联想词库导入   /admin/suggestions/import
  *   - 管理员联系方式     /admin/profile/contact
  *
  * 权限由后端各自 Service 校验（admin 角色直通），前端仅在页面入口做可见性收窄。
  */
 import type {
-  CompetitionImportResult,
   ContactUpdatePayload,
   ContactUpdateResult,
   GrowthScoreRule,
@@ -24,6 +23,8 @@ import type {
   OrgOverviewStatistics,
   PageResult,
   SemesterImportRecord,
+  SuggestionImportResult,
+  SuggestionImportType,
   UserImportPayload,
   UserImportResult,
 } from '@/shared/types/teacher'
@@ -102,15 +103,27 @@ export function getAdminStatisticsOverview(params: {
   return request.get('/admin/statistics/overview', { params })
 }
 
-/* ===================== 竞赛联想库导入 ===================== */
+/* ===================== 输入联想词库导入 ===================== */
 
-/** 导入本校竞赛名称联想库（仅支持 .xlsx / .csv） */
-export function importCompetitionLibrary(file: File): Promise<CompetitionImportResult> {
+/**
+ * 统一导入竞赛库 / 证书目录（POST /admin/suggestions/import）。
+ * type 不传时由后端按表头自动识别；两种表头同时存在时必须显式指定。
+ */
+export function importSuggestionLibrary(
+  file: File,
+  type?: SuggestionImportType,
+): Promise<SuggestionImportResult> {
   const formData = new FormData()
   formData.append('file', file)
-  return request.post('/admin/suggestions/competitions/import', formData, {
+  if (type) formData.append('type', type)
+  return request.post('/admin/suggestions/import', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
+}
+
+/** @deprecated 使用 importSuggestionLibrary；旧路径 /competitions/import 已由后端删除。 */
+export function importCompetitionLibrary(file: File): Promise<SuggestionImportResult> {
+  return importSuggestionLibrary(file, 'competition')
 }
 
 /* ===================== 管理员个人联系信息 ===================== */

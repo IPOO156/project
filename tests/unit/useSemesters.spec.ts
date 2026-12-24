@@ -58,8 +58,20 @@ describe('useSemesters', () => {
     await load()
 
     expect(semesterOptions.value).toEqual([
-      { value: '2024-2025-1', label: '2024-2025 学年第一学期' },
-      { value: '2030-2031-1', label: '2030-2031-1' },
+      {
+        id: 1,
+        value: '2024-2025-1',
+        label: '2024-2025 学年第一学期',
+        startDate: undefined,
+        endDate: undefined,
+      },
+      {
+        id: 2,
+        value: '2030-2031-1',
+        label: '2030-2031-1',
+        startDate: undefined,
+        endDate: undefined,
+      },
     ])
     expect(error.value).toBeNull()
   })

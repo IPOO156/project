@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DRAFT_PREFIX,
   TEACHER_ME_KEY,
@@ -14,23 +14,50 @@ beforeEach(() => {
   sessionStorage.clear()
 })
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 function loginAs(id: string | number) {
   localStorage.setItem(USER_INFO_CACHE_KEY, JSON.stringify({ id }))
 }
 
 describe('clearUserScopedStorage', () => {
-  it('清空 4 个账号级固定键', () => {
+  it('清空两处存储中的 4 个账号级固定键', () => {
     const scopedKeys = [
       USER_INFO_CACHE_KEY,
       USER_AVATAR_CACHE_KEY,
       USER_AVATAR_LOCAL_CACHE_KEY,
       TEACHER_ME_KEY,
     ]
-    scopedKeys.forEach((key) => localStorage.setItem(key, 'x'))
+    scopedKeys.forEach((key) => {
+      localStorage.setItem(key, 'x')
+      sessionStorage.setItem(key, 'x')
+    })
 
     clearUserScopedStorage()
 
-    scopedKeys.forEach((key) => expect(localStorage.getItem(key)).toBeNull())
+    scopedKeys.forEach((key) => {
+      expect(localStorage.getItem(key)).toBeNull()
+      expect(sessionStorage.getItem(key)).toBeNull()
+    })
+  })
+
+  it('localStorage 不可删除时仍清理 sessionStorage 中的身份缓存', () => {
+    sessionStorage.setItem(USER_INFO_CACHE_KEY, 'session-user')
+    const originalRemove = Storage.prototype.removeItem
+    const removeLocal = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (this === localStorage) throw new Error('storage disabled')
+      return originalRemove.call(this, key)
+    })
+
+    expect(() => clearUserScopedStorage()).not.toThrow()
+    expect(sessionStorage.getItem(USER_INFO_CACHE_KEY)).toBeNull()
+
+    removeLocal.mockRestore()
   })
 
   it('按命名空间清除当前用户与 anonymous 的草稿与撤回标记', () => {

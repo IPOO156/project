@@ -5,7 +5,7 @@ import { RefreshCw, Search } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref } from 'vue'
 import DateRangePicker from '@/components/ui/DateRangePicker.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { listAuditHistory, revokeAuditTask } from '@/shared/api/teacher-api'
+import { listAuditHistory, revokeAuditTask, validateRevokeReason } from '@/shared/api/teacher-api'
 import { useFirstLoadStagger } from '@/shared/composables/useFirstLoadStagger'
 import { useTeacherAuthz } from '@/shared/composables/useTeacherAuthz'
 import { AUDIT_ACTIONS, AUDIT_BUSINESS_TYPES } from '@/shared/constants/dict'
@@ -127,11 +127,11 @@ function actionLabel(row: AuditHistoryItem): string {
         confirmButtonText: '确认撤销',
         cancelButtonText: '取消',
         inputType: 'textarea',
-        inputPlaceholder: '填写撤销原因（选填）',
-        inputValidator: (val) => (val && val.length > 200 ? '撤销原因不能超过 200 字' : true),
+        inputPlaceholder: '填写撤销原因（必填）',
+        inputValidator: validateRevokeReason,
       },
     )
-    await revokeAuditTask(row.taskId, { revokeReason: value?.trim() || undefined })
+    await revokeAuditTask(row.taskId, { revokeReason: value?.trim() ?? '' })
     ElMessage.success('已撤销')
     void loadList()
   } catch {

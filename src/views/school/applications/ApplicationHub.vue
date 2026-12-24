@@ -19,6 +19,7 @@ import SubmissionCategoryBar from '@/components/ui/SubmissionCategoryBar.vue'
 import SubmissionProgressBar from '@/components/ui/SubmissionProgressBar.vue'
 import { ARCHIVE_TYPE_TO_KEY } from '@/shared/api/submission/archive-type'
 import { useSubmissionStore } from '@/stores/stores'
+import AiTypeRecommender from './AiTypeRecommender.vue'
 import BookReportList from './book-report/BookReportList.vue'
 import CertificateList from './certificate/CertificateList.vue'
 import CompetitionList from './competition/CompetitionList.vue'
@@ -226,6 +227,8 @@ const overview = computed(() => {
 <template>
   <div class="application-hub">
     <PageHeader title="申报中心" subtitle="选择申报分类填写材料，提交后在下方跟踪审核进度" />
+
+    <AiTypeRecommender @select="switchModule" />
 
     <!-- 审核进度：一条分段进度条 + 图标图例，替代与首页重复的 4 张 KPI 卡 -->
     <SubmissionProgressBar

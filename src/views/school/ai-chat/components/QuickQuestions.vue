@@ -12,6 +12,8 @@ import { Award, CheckCircle2, Clock, Download, FileText, Shield, Sparkles } from
 const props = defineProps<{
   questions: QuickQuestion[]
   visible: boolean
+  /** 历史详情加载中禁用提问，与输入框共用同一把发送锁 */
+  historyLoading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -48,6 +50,7 @@ function getIcon(icon: string): Component {
             :key="q.id ?? i"
             class="qq__chip"
             :title="q.question"
+            :disabled="historyLoading"
             @click="emit('ask', q.question)"
           >
             <component :is="getIcon(q.icon)" :size="16" />
@@ -109,7 +112,12 @@ function getIcon(icon: string): Component {
     cursor: pointer;
     @include transition-ui;
 
-    &:hover {
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
       border-color: var(--mc-accent);
       color: var(--mc-primary);
       background: color-mix(in srgb, var(--mc-accent) 8%, transparent);

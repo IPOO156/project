@@ -42,55 +42,73 @@ function normalizeRole(role: unknown): 'leader' | 'member' | 'solo' | undefined 
   return undefined
 }
 
+function validEvidenceFileId(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined
+  return value
+}
+
+/**
+ * 提取单个附件的有效数字 id。兼容：
+ * - 裸数字 / fileId / id；
+ * - el-upload 成功响应 response.fileId；
+ * - 统一响应体 response.data.fileId / response.data.id。
+ */
+function getEvidenceFileId(item: unknown): number | undefined {
+  const direct = validEvidenceFileId(item)
+  if (direct !== undefined) return direct
+  if (!item || typeof item !== 'object') return undefined
+
+  const fileRef = item as {
+    fileId?: unknown
+    id?: unknown
+    response?: {
+      fileId?: unknown
+      id?: unknown
+      data?: { fileId?: unknown; id?: unknown }
+    }
+  }
+  const candidates = [
+    fileRef.fileId,
+    fileRef.id,
+    fileRef.response?.fileId,
+    fileRef.response?.id,
+    fileRef.response?.data?.fileId,
+    fileRef.response?.data?.id,
+  ]
+  for (const candidate of candidates) {
+    const id = validEvidenceFileId(candidate)
+    if (id !== undefined) return id
+  }
+  return undefined
+}
+
 /** proofMaterials（Element Plus UploadUserFile[]）→ evidenceFileIds（fileId 数组） */
 function toEvidenceFileIds(proofMaterials: unknown): number[] {
   if (!Array.isArray(proofMaterials)) return []
   const ids: number[] = []
   for (const item of proofMaterials) {
-    if (typeof item === 'number') {
-      ids.push(item)
-    } else if (item && typeof item === 'object') {
-      const fileRef = item as { fileId?: unknown; id?: unknown }
-      const id = fileRef.fileId ?? fileRef.id
-      if (typeof id === 'number') ids.push(id)
-    }
+    const id = getEvidenceFileId(item)
+    if (id !== undefined) ids.push(id)
   }
   return ids
 }
 
-/**
- * proofMaterials 中来自成果墙的附件 → achievementEvidence。
- * 只传引用（成果 id + 版本 + 附件 id），由后端按该版本冻结快照；
- * 成果后续被编辑或下架，已提交申报读快照，不回查成果墙。
- */
-export interface AchievementEvidenceRef {
-  achievementId: string
-  version: number
-  fileIds: string[]
-}
+export type ProofMaterialIssue = 'uploading' | 'failed' | 'missing-file-id' | null
 
-function toAchievementEvidence(proofMaterials: unknown): AchievementEvidenceRef[] {
-  if (!Array.isArray(proofMaterials)) return []
-  const refs = new Map<string, AchievementEvidenceRef>()
+/** 提交前检查附件是否仍在上传、已失败或缺少可提交的有效文件 id；空数组由必填校验处理。 */
+function inspectProofMaterials(proofMaterials: unknown): ProofMaterialIssue {
+  if (!Array.isArray(proofMaterials) || proofMaterials.length === 0) return null
   for (const item of proofMaterials) {
-    if (!item || typeof item !== 'object') continue
-    const ref = item as {
-      achievementId?: unknown
-      achievementVersion?: unknown
-      achievementFileId?: unknown
+    if (item && typeof item === 'object') {
+      const status = (item as { status?: unknown }).status
+      if (status === 'uploading') return 'uploading'
+      if (status === 'fail' || status === 'error') return 'failed'
     }
-    const achievementId = typeof ref.achievementId === 'string' ? ref.achievementId : ''
-    const version = typeof ref.achievementVersion === 'number' ? ref.achievementVersion : 0
-    if (!achievementId || version <= 0) continue
-    const fileId = typeof ref.achievementFileId === 'string' ? ref.achievementFileId : ''
-    const existing = refs.get(achievementId)
-    if (existing) {
-      if (fileId && !existing.fileIds.includes(fileId)) existing.fileIds.push(fileId)
-      continue
-    }
-    refs.set(achievementId, { achievementId, version, fileIds: fileId ? [fileId] : [] })
+    if (getEvidenceFileId(item) !== undefined) continue
+    // 成果墙附件在选材时已把真实 fileId 写入条目；文档只要求 evidenceFileIds。
+    return 'missing-file-id'
   }
-  return [...refs.values()]
+  return null
 }
 
 let semesterIdMap: Record<string, number> | null = null
@@ -147,9 +165,6 @@ export async function buildContractPayload(
     isDraft: data.isDraft ?? 0,
     evidenceFileIds: toEvidenceFileIds(data.proofMaterials),
   }
-
-  const achievementEvidence = toAchievementEvidence(data.proofMaterials)
-  if (achievementEvidence.length > 0) payload.achievementEvidence = achievementEvidence
 
   for (const [backendKey, frontKey] of Object.entries(contract.mapping)) {
     const raw = data[frontKey]
@@ -210,4 +225,4 @@ export async function buildCorrectionPayload(
   return payload
 }
 
-export { normalizeRole, toAchievementEvidence, toDateString, toEvidenceFileIds }
+export { inspectProofMaterials, normalizeRole, toDateString, toEvidenceFileIds }

@@ -15,12 +15,20 @@ interface Props {
   records?: T[]
   showRecords?: boolean
   status?: string
+  /** 全局禁用编辑入口（如后端尚未提供更新接口的科研之星）；默认不影响其他类型 */
+  editDisabled?: boolean
+  editDisabledReason?: string
+  /** 只读归档：仅保留查看、计分、版本与说明，隐藏所有写操作。 */
+  readonly?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   records: () => [],
   showRecords: true,
   status: '',
+  editDisabled: false,
+  editDisabledReason: '当前后端不支持编辑，请查看或重新申报',
+  readonly: false,
 })
 
 const emit = defineEmits<{
@@ -85,6 +93,13 @@ function canWithdrawStatus(s: string) {
 }
 function canEditRow(row: Record<string, unknown>): boolean {
   return backendFlag(row, 'canEdit', 'can_edit') ?? canEditStatus(getRecordStatus(row))
+}
+function handleEdit(row: T): void {
+  if (props.editDisabled) {
+    ElMessage.warning(props.editDisabledReason)
+    return
+  }
+  emit('edit', row)
 }
 function canDeleteRow(row: Record<string, unknown>): boolean {
   return backendFlag(row, 'canDelete', 'can_delete') ?? canDeleteStatus(getRecordStatus(row))
@@ -327,16 +342,25 @@ async function openGuide(row: Record<string, unknown>) {
             <el-button size="small" type="primary" link @click="emit('view', row as T)"
               >查看</el-button
             >
-            <el-button
-              v-if="canEditRow(row)"
-              size="small"
-              type="primary"
-              link
-              @click="emit('edit', row as T)"
-              >编辑</el-button
+            <el-tooltip
+              v-if="!readonly && canEditRow(row)"
+              :disabled="!editDisabled"
+              :content="editDisabledReason"
+              placement="top"
             >
+              <span class="edit-action-wrapper">
+                <el-button
+                  size="small"
+                  type="primary"
+                  link
+                  :disabled="editDisabled"
+                  @click="handleEdit(row as T)"
+                  >编辑</el-button
+                >
+              </span>
+            </el-tooltip>
             <el-button
-              v-if="canDeleteRow(row)"
+              v-if="!readonly && canDeleteRow(row)"
               size="small"
               type="danger"
               link
@@ -344,7 +368,7 @@ async function openGuide(row: Record<string, unknown>) {
               >删除</el-button
             >
             <el-button
-              v-if="canWithdrawRow(row)"
+              v-if="!readonly && canWithdrawRow(row)"
               size="small"
               type="warning"
               link
@@ -352,7 +376,7 @@ async function openGuide(row: Record<string, unknown>) {
               >撤回</el-button
             >
             <el-button
-              v-if="canRequestCorrection(row)"
+              v-if="!readonly && canRequestCorrection(row)"
               size="small"
               type="primary"
               link
@@ -408,6 +432,10 @@ async function openGuide(row: Record<string, unknown>) {
 </template>
 
 <style scoped lang="scss">
+.edit-action-wrapper {
+  display: inline-flex;
+  vertical-align: middle;
+}
 .record-card__head {
   display: flex;
   align-items: center;

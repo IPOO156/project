@@ -43,6 +43,7 @@ const {
   clearMessages,
   conversations,
   currentConversationId,
+  historyLoading,
   loadConversations,
   createConversation,
   switchConversation,
@@ -86,6 +87,7 @@ function handleSend(text: string, attachments: ChatAttachment[]) {
 
 /** 快捷问题点击 → 直接发送 */
 function handleQuickAsk(question: string) {
+  if (historyLoading.value) return
   sendMessage(question, { delay: settings.value.thinking ? 800 : 150 })
   quickVisible.value = false
 }
@@ -245,11 +247,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <QuickQuestions
         :questions="quickQuestionList"
         :visible="quickEffectiveVisible"
+        :history-loading="historyLoading"
         @ask="handleQuickAsk"
       />
 
       <ChatInput
         :loading="loading"
+        :history-loading="historyLoading"
         :streaming="isStreaming"
         @send="handleSend"
         @stop="handleStop"

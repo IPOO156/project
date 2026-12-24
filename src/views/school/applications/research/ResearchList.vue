@@ -122,6 +122,7 @@ onMounted(() => {
     :show-records="true"
     :records="page.records"
     :submitting="page.submitting"
+    :saving="page.draftSaving"
     :is-editing="page.isEditing"
     :status="page.currentStatus"
     :rejection-reason="page.rejectionReason"
@@ -149,6 +150,7 @@ onMounted(() => {
           <el-form-item label="项目名称" required
             ><el-input
               v-model="page.form.projectName"
+              v-suggest="'project'"
               placeholder="例：基于多模态大模型的学习行为分析"
           /></el-form-item>
           <el-form-item label="项目级别" required

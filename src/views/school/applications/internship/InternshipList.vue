@@ -110,6 +110,7 @@ onMounted(() => {
     :show-records="true"
     :records="page.records"
     :submitting="page.submitting"
+    :saving="page.draftSaving"
     :is-editing="page.isEditing"
     :status="page.currentStatus"
     :rejection-reason="page.rejectionReason"
@@ -137,6 +138,7 @@ onMounted(() => {
           <el-form-item label="实习公司" required
             ><el-input
               v-model="page.form.company"
+              v-suggest="'internship_company'"
               placeholder="例：杭州海康威视数字技术股份有限公司"
           /></el-form-item>
           <el-form-item label="实习地点" required>

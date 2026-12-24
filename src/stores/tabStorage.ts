@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import type { Router } from 'vue-router'
 import { USER_INFO_CACHE_KEY } from '@/shared/constants/storageKeys'
+import { readAccountCache } from '@/shared/utils/accountCache'
 
 /**
  * 标签栏的持久化层（sessionStorage 读写 + 脏数据校正）。
@@ -56,7 +57,7 @@ export function readTabsStorage(router?: Router): NavTab[] {
     // 教师端不显示学生端首页标签（清除历史残留）
     let isTeacher = false
     try {
-      const userCache = localStorage.getItem(USER_INFO_CACHE_KEY)
+      const userCache = readAccountCache(USER_INFO_CACHE_KEY)
       isTeacher = userCache ? JSON.parse(userCache).loginType === 'teacher' : false
     } catch {
       isTeacher = false

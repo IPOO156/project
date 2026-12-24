@@ -8,6 +8,8 @@ import { parseSemesterRange } from '@/shared/utils/semester'
 export interface SemesterSelectOption {
   value: string
   label: string
+  /** GET /common/semesters 的数值 ID；成果墙 extra.semesterId 据此映射到表单学期名称。 */
+  id?: number
   /** 学期开始日期（yyyy-MM-dd），后端接口新增字段；缺失时为 undefined */
   startDate?: string
   /** 学期结束日期（yyyy-MM-dd），后端接口新增字段；缺失时为 undefined */
@@ -50,12 +52,13 @@ let noticeHandler: { close: () => void } | null = null
 let emptyNoticeShown = false
 
 function applyRemote(
-  list: { name: string; label?: string; startDate?: string; endDate?: string }[],
+  list: { value?: number; name: string; label?: string; startDate?: string; endDate?: string }[],
 ): void {
   semesterOptions.value = list
     .filter((s) => Boolean(s.name))
     .map((s) => ({
       value: s.name,
+      id: s.value,
       label: s.label || s.name,
       startDate: s.startDate,
       endDate: s.endDate,

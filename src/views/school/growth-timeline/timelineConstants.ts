@@ -19,6 +19,10 @@ export interface GrowthExperience {
   recordId?: string
   /** 审核状态文案（由后端返回，有则展示、无则不展示，不硬编码字典） */
   statusLabel?: string
+  /** 来源申报当前状态与失效标记：撤销/更正后旧节点需置灰提示 */
+  sourceStatus?: number
+  sourceStatusLabel?: string
+  sourceInvalid?: boolean
 }
 
 /** 新增成长经历的提交入参（后端要求必须关联已有来源记录：sourceId + sourceType 同时提供） */

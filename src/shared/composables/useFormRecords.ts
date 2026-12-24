@@ -7,8 +7,8 @@ import type { InjectionKey, Ref } from 'vue'
  * 接口异常时保持空列表（不填充假数据），提交成功后由调用方触发 loadRecords 刷新真实记录。
  */
 import { getCurrentInstance, provide, ref } from 'vue'
-import { getActivities } from '@/shared/api/activities'
 import { ARCHIVE_TYPE_ALIASES, deriveRecordTitle, STATUS_MAP } from '@/shared/api/submission'
+import { getActivityCatalog } from '@/shared/api/submission/activity-catalog'
 import { scopedStorageKey } from '@/shared/utils/storageScope'
 import { toLocalDateString } from '@/shared/utils/time'
 
@@ -96,6 +96,8 @@ export function useFormRecords(type: string, draftStorageKey?: string) {
   const records: Ref<FormRecord[]> = ref([])
   // 记录加载态：初值 true，避免首帧先渲染零高度空列表；加载结束（含失败）一律复位
   const loading = ref(true)
+  // 列表请求代次：刷新/提交后重新加载时，旧的全量分页结果不得覆盖新结果或提前结束 loading
+  let loadSeq = 0
   // 仅在组件 setup 上下文里提供，防止非组件调用时告警
   if (getCurrentInstance()) provide(FORM_RECORDS_LOADING, loading)
   // 与 useFormDraft 使用同一套按用户隔离的键，避免换账号后读到上一个学生的草稿
@@ -127,26 +129,13 @@ export function useFormRecords(type: string, draftStorageKey?: string) {
     }
   }
 
-  /** 从 GET /activities（6.1）拉取该类型真实申报记录 + 合并本地草稿；拉取失败保持已有列表，不填充假数据 */
-  async function loadRecords(): Promise<void> {
+  /** 从共享活动目录读取该类型真实申报记录 + 合并本地草稿；拉取失败保持已有列表，不填充假数据 */
+  async function loadRecords(force = false): Promise<void> {
+    const seq = ++loadSeq
     loading.value = true
     try {
-      // 后端分页参数是 perPage（@JsonProperty("per_page") 只影响 JSON，不作用于 query 绑定），
-      // 上限 100；此前传 per_page:200 被忽略，只取到默认 20 条。这里分页拉全量。
-      const list: Awaited<ReturnType<typeof getActivities>>['list'] = []
-      const PER_PAGE = 100
-      const MAX_PAGES = 20
-      let total = 0
-      for (let page = 1; page <= MAX_PAGES; page++) {
-        const res = await getActivities({ page, perPage: PER_PAGE })
-        const pageList = res?.list ?? []
-        list.push(...pageList)
-        total = res?.total ?? list.length
-        if (pageList.length === 0 || list.length >= total) break
-      }
-      if (list.length < total) {
-        console.warn(`[useFormRecords] 申报记录共 ${total} 条，仅加载前 ${list.length} 条`)
-      }
+      const list = await getActivityCatalog(force)
+      if (seq !== loadSeq) return
       // archive_type 与 type key 可能不一致（如学科竞赛为 academic_competition），按别名兼容匹配。
       // 后端实际字段为下划线（archive_type/submit_time/semester_name），驼峰仅为兼容别名。
       const aliases = ARCHIVE_TYPE_ALIASES[type] ?? []
@@ -194,9 +183,11 @@ export function useFormRecords(type: string, draftStorageKey?: string) {
       }
       records.value = draft ? [draft, ...real] : real
     } catch {
-      // 拉取失败保持已有列表，避免提交成功瞬间网络抖动导致记录"消失"
+      // 拉取失败保持已有列表，避免提交成功瞬间网络抖动导致记录"消失"；
+      // 过期请求的失败同样不得影响最新请求。
+      if (seq !== loadSeq) return
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 
