@@ -14,6 +14,7 @@ declare module 'vue' {
     ApplicationFormLayout: typeof import('./src/components/ui/ApplicationFormLayout.vue')['default']
     ApplicationFormRecord: typeof import('./src/components/ui/ApplicationFormRecord.vue')['default']
     ApplicationRecordTable: typeof import('./src/components/ui/ApplicationRecordTable.vue')['default']
+    CertificateOcrDialog: typeof import('./src/components/ui/CertificateOcrDialog.vue')['default']
     CorrectionDialog: typeof import('./src/components/ui/CorrectionDialog.vue')['default']
     DateRangePicker: typeof import('./src/components/ui/DateRangePicker.vue')['default']
     DictColumn: typeof import('./src/components/ui/DictColumn.vue')['default']

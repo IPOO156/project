@@ -56,6 +56,63 @@ export function deleteFile(fileId: number): Promise<void> {
   return request.delete(`/common/files/${fileId}`)
 }
 
+/* ===================== 证书/佐证材料 OCR 识别（2.1.7） ===================== */
+
+/** 识别建议字段：未识别到的字段不返回 */
+export interface CertificateOcrFields {
+  /** 证书/奖项名称 */
+  certificateName?: string
+  /** 颁发单位/主办单位 */
+  issuingUnit?: string
+  /** 证书编号 */
+  certificateNo?: string
+  /** 获得日期，统一格式 yyyy-MM-dd；无法确定时省略 */
+  obtainedTime?: string
+  /** 获奖等级识别原文（如「一等奖」） */
+  awardLevel?: string
+  /** 命中的 award_level 字典编码，未命中时省略 */
+  awardLevelCode?: string
+  /** 本人角色识别原文 */
+  participantRole?: string
+  /** 命中的 participant_role 字典编码，未命中时省略 */
+  participantRoleCode?: string
+  /** 获奖人/持证人姓名 */
+  winnerName?: string
+  /** 竞赛/活动名称 */
+  competitionName?: string
+  /** 作品/项目名称 */
+  workName?: string
+}
+
+/** OCR 识别结果（POST /common/files/{fileId}/ocr） */
+export interface CertificateOcrResult {
+  fileId: number
+  fileName: string
+  mimeType: string
+  /** 是否识别出有效证书信息；AI 未配置或调用失败时为 false */
+  recognized: boolean
+  /** 识别来源：image / pdf_text / pdf_render */
+  source?: string
+  /** 实际使用的大模型名称，降级时为空 */
+  modelName?: string | null
+  /** 识别耗时（毫秒），降级时为空 */
+  generationTimeMs?: number | null
+  fields?: CertificateOcrFields
+  /** 证书主要原文（截断返回），便于人工核对 */
+  rawText?: string
+  /** 提示信息；正常识别时为空数组 */
+  warnings?: string[]
+}
+
+/**
+ * 证书/佐证材料 OCR 识别（POST /common/files/{fileId}/ocr）。
+ * 仅返回建议值，不落库；失败降级时返回 recognized=false 与 warnings，不阻断上传与填表。
+ * 视觉大模型识别耗时高于普通接口（含图片压缩、PDF 首页渲染），单独放宽超时。
+ */
+export function recognizeCertificate(fileId: number): Promise<CertificateOcrResult> {
+  return request.post(`/common/files/${fileId}/ocr`, undefined, { timeout: 60_000 })
+}
+
 /** 上传头像（POST /common/upload/avatar） */
 export function uploadAvatar(file: File): Promise<{ avatarUrl: string; objectKey: string }> {
   const formData = new FormData()

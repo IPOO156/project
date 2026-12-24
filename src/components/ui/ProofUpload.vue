@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { UploadFile, UploadInstance, UploadUserFile } from 'element-plus'
 import type { PickedAchievementFile } from '@/shared/api/achievements'
+import type { CertificateOcrFields, CertificateOcrResult } from '@/shared/api/common'
 import { ElImageViewer, ElMessage } from 'element-plus'
-import { Eye, FolderOpen, Trash2, Upload } from 'lucide-vue-next'
+import { Eye, FolderOpen, Sparkles, Trash2, Upload } from 'lucide-vue-next'
 import { inject, reactive, ref } from 'vue'
 import AchievementPickerDialog from '@/components/ui/AchievementPickerDialog.vue'
-import { deleteFile, previewFile, uploadFile } from '@/shared/api/common'
+import CertificateOcrDialog from '@/components/ui/CertificateOcrDialog.vue'
+import { deleteFile, previewFile, recognizeCertificate, uploadFile } from '@/shared/api/common'
 import { achievementPrefillKey } from '@/shared/api/submission/achievement-prefill'
+import { certificateOcrKey } from '@/shared/api/submission/certificate-ocr'
 
 interface Props {
   accept?: string
@@ -15,6 +18,8 @@ interface Props {
   module?: string
   /** 记录状态：''（新建）/draft/rejected/withdrawn 允许删除附件；pending/approved 禁止（2.1.3） */
   status?: string
+  /** 是否对已上传附件开放证书 OCR 识别（2.1.7）：仅证书类申报页开启 */
+  ocr?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -22,6 +27,7 @@ const props = withDefaults(defineProps<Props>(), {
   tip: '支持 jpg、png、pdf 格式，单个文件不超过 10MB',
   module: 'archive',
   status: '',
+  ocr: false,
 })
 
 /** 附件列表（对外契约 fileList / update:fileList，调用方以 v-model:file-list 绑定） */
@@ -45,6 +51,12 @@ const imageViewerVisible = ref(false)
 const imageViewerUrl = ref('')
 const pickerVisible = ref(false)
 const prefillFromAchievement = inject(achievementPrefillKey, null)
+/** 申报页提供的 OCR 回填入口（2.1.7）：未提供时不展示识别按钮 */
+const applyCertificateOcr = inject(certificateOcrKey, null)
+/** 正在识别的附件 uid：同一时间只允许一个识别请求 */
+const ocrLoadingUid = ref<number | null>(null)
+const ocrVisible = ref(false)
+const ocrResult = ref<CertificateOcrResult | null>(null)
 
 const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']
 
@@ -264,12 +276,45 @@ async function handlePreview(file: UploadFile) {
     previewing.value = false
   }
 }
+
+/** 是否展示识别按钮：证书类申报页开启，且当前附件已取得 fileId */
+function canRecognize(file: UploadFile | UploadUserFile): boolean {
+  return props.ocr && Boolean(applyCertificateOcr) && getFileId(file) !== undefined
+}
+
+/** 调用证书 OCR 识别（POST /common/files/{fileId}/ocr），结果交给弹窗确认 */
+async function handleRecognize(file: UploadFile | UploadUserFile) {
+  const fileId = getFileId(file)
+  if (typeof fileId !== 'number' || ocrLoadingUid.value !== null) return
+  ocrLoadingUid.value = typeof file.uid === 'number' ? file.uid : -1
+  try {
+    ocrResult.value = await recognizeCertificate(fileId)
+    ocrVisible.value = true
+  } catch {
+    // 文件不存在/格式错误等由响应拦截器统一提示
+  } finally {
+    ocrLoadingUid.value = null
+  }
+}
+
+/** 弹窗确认后，把选中的识别字段回填到当前申报表单 */
+function handleOcrApply(fields: CertificateOcrFields) {
+  if (!applyCertificateOcr) return
+  applyCertificateOcr(fields)
+  ElMessage.success('已回填识别结果，请核对后提交')
+}
 </script>
 
 <template>
   <div class="proof-upload">
     <div class="proof-upload__bar">
-      <span class="proof-upload__bar-tip">可直接上传证书文件，或从成果墙选择已有附件</span>
+      <span class="proof-upload__bar-tip">
+        {{
+          ocr
+            ? '可直接上传证书文件，上传成功后可点击「识别」自动提取证书信息'
+            : '可直接上传证书文件，或从成果墙选择已有附件'
+        }}
+      </span>
       <span class="proof-upload__pick-wrap">
         <button type="button" class="proof-upload__pick" @click="pickerVisible = true">
           <FolderOpen :size="14" />
@@ -306,6 +351,16 @@ async function handlePreview(file: UploadFile) {
             {{ progressMap[file.uid] ?? 0 }}%
           </span>
           <button
+            v-if="canRecognize(file)"
+            type="button"
+            class="pf-item__ocr"
+            :disabled="ocrLoadingUid !== null"
+            @click="handleRecognize(file)"
+          >
+            <Sparkles :size="13" />
+            <span>{{ ocrLoadingUid === file.uid ? '识别中' : '识别' }}</span>
+          </button>
+          <button
             v-if="file.status === 'success' && canPreview(file)"
             type="button"
             class="pf-item__preview"
@@ -338,6 +393,12 @@ async function handlePreview(file: UploadFile) {
       v-if="pickerVisible"
       @close="pickerVisible = false"
       @confirm="handlePicked"
+    />
+
+    <CertificateOcrDialog
+      v-model:visible="ocrVisible"
+      :result="ocrResult"
+      @apply="handleOcrApply"
     />
   </div>
 </template>
@@ -446,6 +507,7 @@ async function handlePreview(file: UploadFile) {
     color: var(--el-color-primary);
   }
 
+  &__ocr,
   &__preview {
     display: inline-flex;
     align-items: center;
