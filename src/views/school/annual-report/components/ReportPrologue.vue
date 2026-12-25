@@ -10,11 +10,12 @@ const lead = '时间从不辜负认真走过的人。这一年你做过的事，
 
 const openingParagraphs = computed(() => {
   const raw = props.report.narrative?.opening?.trim()
-  if (raw)
+  if (raw) {
     return raw
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean)
+  }
   const o = props.report.overview
   return [
     `站在 ${props.report.year} 年的末尾回望，时间不是一串冰冷的日期。它藏在你跑过的每一场活动、改过的每一版材料、拿下的每一份肯定里，也藏在你没有放弃的那些瞬间里。`,

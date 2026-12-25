@@ -1,5 +1,6 @@
 import type { UploadUserFile } from 'element-plus'
 import type { FormRecord } from './useFormRecords'
+import type { CertificateOcrFields } from '@/shared/api/common'
 import type { ApplicationType } from '@/shared/types/types'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, provide, reactive, ref, toRaw, watch } from 'vue'
@@ -13,6 +14,7 @@ import {
   submitApplication,
 } from '@/shared/api/submission'
 import { achievementPrefillKey } from '@/shared/api/submission/achievement-prefill'
+import { certificateOcrKey } from '@/shared/api/submission/certificate-ocr'
 import { inspectProofMaterials, toDateString } from '@/shared/api/submission/payload'
 import {
   isResearchStarEditDisabled,
@@ -706,6 +708,61 @@ export function useApplicationPage<F extends Record<string, unknown>>(
 
   const { semesterOptions, load: loadSemesters } = useSemesters()
   provide(achievementPrefillKey, prefillFromAchievement)
+
+  /**
+   * 各申报页实际展示的扩展字段（与页面 ApplicationExtendedFields 的 :hidden 对齐）：
+   * 隐藏字段不会落库，OCR 回填时必须跳过，避免提交用户看不见的值。
+   */
+  const OCR_EXTENDED_FIELDS: Record<string, readonly string[]> = {
+    certificate: ['certNumber', 'issuingAuthority'],
+    competition: ['role', 'certNumber'],
+    scholarship: [],
+  }
+
+  /**
+   * 证书 OCR 识别结果回填（2.1.7）：仅在用户确认弹窗结果后调用。
+   * 名称/日期按申报类型落到各自主字段（日期选择器为月份粒度，取 yyyy-MM）；
+   * 证书编号/发证单位/本人角色落到扩展字段；获奖等级仅在字典编码同源时回填。
+   */
+  function applyCertificateOcr(fields: CertificateOcrFields) {
+    const formRecord = form as Record<string, unknown>
+    const nameField = {
+      competition: 'competitionName',
+      scholarship: 'awardName',
+      certificate: 'certName',
+    }[type]
+    const name = fields.certificateName || fields.competitionName
+    if (nameField && name && nameField in formRecord) formRecord[nameField] = name
+
+    const dateField = {
+      competition: 'awardDate',
+      scholarship: 'acquireDate',
+      certificate: 'certDate',
+    }[type]
+    const obtained = toDateString(fields.obtainedTime)
+    if (dateField && dateField in formRecord && obtained) {
+      formRecord[dateField] = obtained.slice(0, 7)
+    }
+
+    // 竞赛页的获奖等级与 OCR 同用 award_level 字典，编码可直接回填；
+    // 奖学金页等级走 scholarship_award_level，编码口径可能不同，交由用户手选。
+    if (type === 'competition' && fields.awardLevelCode && 'awardLevel' in formRecord) {
+      formRecord.awardLevel = fields.awardLevelCode
+    }
+
+    // 扩展字段按页面实际展示的字段回填，隐藏字段（不落库）不得写入，避免提交不可见的值
+    const writable = OCR_EXTENDED_FIELDS[type] ?? []
+    if (fields.certificateNo && writable.includes('certNumber')) {
+      extendedForm.certNumber = fields.certificateNo
+    }
+    if (fields.issuingUnit && writable.includes('issuingAuthority')) {
+      extendedForm.issuingAuthority = fields.issuingUnit
+    }
+    if (fields.participantRoleCode && writable.includes('role')) {
+      extendedForm.role = fields.participantRoleCode
+    }
+  }
+  provide(certificateOcrKey, applyCertificateOcr)
 
   return {
     form,
